@@ -73,9 +73,11 @@ describe("listTargets", () => {
     expect(pseudos(players)).toEqual(["Proche", "Loin"]);
   });
 
-  it("leaves out me, my alliance and the banned", () => {
+  it("leaves out me and my alliance, keeps the banned: they can still be attacked", () => {
     const players = [player("Allie", { alliance: "MOI" }), player("Banni", { isBanned: true }), player("Libre", {})];
-    expect(pseudos(players)).toEqual(["Libre"]);
+    expect(pseudos(players)).toEqual(["Banni", "Libre"]);
+    const [banned] = listTargets({ ...baseInput, players: [me, player("Banni", { isBanned: true })] }, now);
+    expect(banned).toMatchObject({ state: "banned", attackableNow: true });
   });
 
   it("tells the distance, the trip, the arrival and the most a win takes", () => {

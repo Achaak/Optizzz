@@ -6,7 +6,14 @@ import { formatNumber } from "@optizzz/game/format/number-format";
 import { formatDateTime } from "@optizzz/game/format/time-format";
 import { fittedBounds } from "@optizzz/map/axes";
 import { decodeMapData, mapDataSchema } from "@optizzz/map/map-data";
-import { addChip, highlightedPlayers, initialChips, type Chip } from "@optizzz/map/selection";
+import {
+  addChip,
+  highlightedPlayers,
+  initialChips,
+  needsBanned,
+  shownPlayers,
+  type Chip,
+} from "@optizzz/map/selection";
 import { frameRequest, tableRows, zoomAround, type ZoomRequest } from "@optizzz/map/view";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,7 +43,7 @@ export function ServerMap({ server }: { server: { id: string; name: string } }) 
   const [data, setData] = useState<MapData | null>(null);
   const [failed, setFailed] = useState(false);
   const [state, setState] = useState<MapState | null>(null);
-  const [display, setDisplay] = useState<MapDisplay>({ others: true, allNames: false });
+  const [display, setDisplay] = useState<MapDisplay>({ others: true, allNames: false, banned: false });
   const [focusedId, setFocusedId] = useState<number | null>(null);
   const [zoom, setZoom] = useState<ZoomRequest | null>(null);
   /** The address held a shared map that could not be read (cut, hand-edited, unknown version). */
@@ -67,13 +74,15 @@ export function ServerMap({ server }: { server: { id: string; name: string } }) 
     };
   }, [server.id]);
 
-  const players = useMemo(() => data?.players ?? [], [data]);
-  const axes = useMemo(() => fittedBounds(players.length > 0 ? players : [{ x: 0, y: 0 }]), [players]);
-  /** The chosen players framed; without any, the middle of the server's players. */
+  const allPlayers = useMemo(() => data?.players ?? [], [data]);
+  const players = useMemo(() => shownPlayers(allPlayers, display.banned), [allPlayers, display.banned]);
+  // On every player: showing the banned does not move the map.
+  const axes = useMemo(() => fittedBounds(allPlayers.length > 0 ? allPlayers : [{ x: 0, y: 0 }]), [allPlayers]);
+  /** The chosen players framed; without any, the middle of the server's players. `among`: the players shown. */
   const frame = useCallback(
-    (chips: readonly Chip[]) => {
-      const chosen = [...highlightedPlayers(chips, players).keys()];
-      setZoom(frameRequest(chosen.length > 0 ? chosen : players, axes, Date.now()));
+    (chips: readonly Chip[], among: readonly Player[] = players) => {
+      const chosen = [...highlightedPlayers(chips, among).keys()];
+      setZoom(frameRequest(chosen.length > 0 ? chosen : among, axes, Date.now()));
     },
     [players, axes],
   );
@@ -91,8 +100,12 @@ export function ServerMap({ server }: { server: { id: string; name: string } }) 
             : { ...EMPTY_STATE };
     setInvalidLink(request.kind === "invalid");
     setState(initial);
-    frame(initial.chips);
-  }, [server.id, palette.chips, frame]);
+    // A banned player or an alliance banned whole (« Voir sur la carte » from its page): the banned are shown.
+    if (needsBanned(initial.chips, allPlayers)) {
+      setDisplay((current) => ({ ...current, banned: true }));
+      frame(initial.chips, allPlayers);
+    } else frame(initial.chips);
+  }, [server.id, palette.chips, frame, allPlayers]);
 
   // The state at opening, once the players are known.
   const opened = useRef(false);

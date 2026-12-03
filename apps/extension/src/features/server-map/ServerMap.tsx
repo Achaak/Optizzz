@@ -18,7 +18,9 @@ import {
   addChip,
   highlightedPlayers,
   initialChips,
+  needsBanned,
   sameTarget,
+  shownPlayers,
   type Chip,
   type ChipTarget,
 } from "@optizzz/map/selection";
@@ -109,8 +111,10 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
     void loadStoredLevels(origin).then((levels) => setLabLevel(levels.attackSpeed ?? null));
   }, [origin, host]);
 
-  const players = useMemo(() => playersExport?.players.filter((player) => !player.isBanned) ?? [], [playersExport]);
-  const axes = useMemo(() => fittedBounds(players.length > 0 ? players : [{ x: 0, y: 0 }]), [players]);
+  const allPlayers = useMemo(() => playersExport?.players ?? [], [playersExport]);
+  const players = useMemo(() => shownPlayers(allPlayers, display.banned), [allPlayers, display.banned]);
+  // On every player: showing the banned does not move the map.
+  const axes = useMemo(() => fittedBounds(allPlayers.length > 0 ? allPlayers : [{ x: 0, y: 0 }]), [allPlayers]);
   const me = useMemo(() => players.find((player) => player.pseudo === pseudo) ?? null, [players, pseudo]);
   const myTag = me?.alliance ?? null;
 
@@ -118,8 +122,8 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
   const ready = playersExport !== null && pseudo !== undefined;
   /** The players of `chips`, and me when my marker is shown, framed. */
   const frame = useCallback(
-    (chips: readonly Chip[], withMe: boolean) => {
-      const points = [...highlightedPlayers(chips, players).keys()];
+    (chips: readonly Chip[], withMe: boolean, among: readonly Player[] = players) => {
+      const points = [...highlightedPlayers(chips, among).keys()];
       setZoom(frameRequest(withMe && me && !points.includes(me) ? [me, ...points] : points, axes, Date.now()));
     },
     [players, me, axes],
@@ -132,10 +136,12 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
       const mine = myTag ? { tag: myTag, color: CHART_COLORS.member } : null;
       const chips = initialChips(settings.chips, mine, target, CHART_COLORS.chips);
       setStoredChips(chips);
-      setDisplay({ showMe: settings.showMe, others: settings.others, allNames: settings.allNames });
-      frame(chips, settings.showMe);
+      // A banned player or an alliance banned whole (« Voir sur la carte » from its page): the banned are shown.
+      const banned = settings.banned || needsBanned(chips, allPlayers);
+      setDisplay({ showMe: settings.showMe, others: settings.others, allNames: settings.allNames, banned });
+      frame(chips, settings.showMe, shownPlayers(allPlayers, banned));
     });
-  }, [host, ready, myTag, target, frame]);
+  }, [host, ready, myTag, target, frame, allPlayers]);
   useEffect(() => {
     if (!storedChips) return;
     writeServerMapSettings(host, { chips: storedChips, ...display }).catch((error: unknown) => {

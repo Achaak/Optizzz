@@ -26,9 +26,15 @@ export function sameTarget(a: ChipTarget, b: ChipTarget): boolean {
   return b.kind === "unaffiliated";
 }
 
-/** Players without an alliance, the banned left out. */
-export const countUnaffiliated = (players: readonly Player[]) =>
-  players.filter((player) => !player.alliance && !player.isBanned).length;
+/**
+ * The players a map shows: the banned only when asked (« les bannis »). Every function below takes these: a banned
+ * player left in is searched, chosen and drawn like the others.
+ */
+export const shownPlayers = (players: readonly Player[], withBanned: boolean): Player[] =>
+  withBanned ? [...players] : players.filter((player) => !player.isBanned);
+
+/** Players without an alliance. */
+export const countUnaffiliated = (players: readonly Player[]) => players.filter((player) => !player.alliance).length;
 
 /** 0: whole match, 1: starts with the query, 2: contains it, null: no match. */
 function rank(texts: readonly string[], query: string): number | null {
@@ -41,7 +47,7 @@ function rank(texts: readonly string[], query: string): number | null {
   return best;
 }
 
-/** Players and alliances matching the search box, best first, without those already chosen nor the banned. */
+/** Players and alliances matching the search box, best first, without those already chosen. */
 export function searchSuggestions(
   query: string,
   players: readonly Player[],
@@ -68,10 +74,11 @@ export function searchSuggestions(
     found.push({ target, label: alliance.tag, detail: `${alliance.name} · ${members}`, score });
   }
   for (const player of players) {
-    const score = player.isBanned ? null : rank([player.pseudo], wanted);
+    const score = rank([player.pseudo], wanted);
     const target = { kind: "player", id: player.id } as const;
     if (score === null || chosen(target)) continue;
-    const detail = `${player.alliance ?? "sans alliance"} · ${String(player.x)} ; ${String(player.y)}`;
+    const banned = player.isBanned ? " · banni" : "";
+    const detail = `${player.alliance ?? "sans alliance"} · ${String(player.x)} ; ${String(player.y)}${banned}`;
     found.push({ target, label: player.pseudo, detail, score });
   }
   // « Sans alliance », then alliances before players at the same rank: stable sort keeps them first.
@@ -79,13 +86,23 @@ export function searchSuggestions(
   return found.slice(0, limit).map(({ target, label, detail }) => ({ target, label, detail }));
 }
 
-/** The players an alliance or « Sans alliance » chip stands for, before its filter; the banned left out. */
+/** The players an alliance or « Sans alliance » chip stands for, before its filter. */
 export function playersOf(target: ChipTarget, players: readonly Player[]): Player[] {
   return players.filter((player) => {
-    if (player.isBanned) return false;
     if (target.kind === "player") return player.id === target.id;
     if (target.kind === "alliance") return player.alliance !== null && sameTag(player.alliance, target.tag);
     return !player.alliance;
+  });
+}
+
+/**
+ * Whether a chip stands only for banned players (a banned player, an alliance banned whole): the map then shows the
+ * banned, or it would open on nothing. `players`: all of them, the banned in.
+ */
+export function needsBanned(chips: readonly ChipTarget[], players: readonly Player[]): boolean {
+  return chips.some((chip) => {
+    const found = playersOf(chip, players);
+    return found.length > 0 && found.every((player) => player.isBanned);
   });
 }
 
@@ -114,7 +131,7 @@ export function initialChips(
 
 /**
  * Players drawn in colour, with their chip: a player's own chip wins over their alliance's (or « Sans alliance »).
- * Those its filter rules out and the banned stay in grey.
+ * Those its filter rules out stay in grey.
  */
 export function highlightedPlayers(chips: readonly Chip[], players: readonly Player[]): Map<Player, Chip> {
   const byId = new Map<number, Chip>();
@@ -127,7 +144,6 @@ export function highlightedPlayers(chips: readonly Chip[], players: readonly Pla
   }
   const highlighted = new Map<Player, Chip>();
   for (const player of players) {
-    if (player.isBanned) continue;
     const chip = byId.get(player.id) ?? (player.alliance ? byTag.get(player.alliance.toLowerCase()) : unaffiliated);
     if (chip && passesFilter(player, chip.filter)) highlighted.set(player, chip);
   }

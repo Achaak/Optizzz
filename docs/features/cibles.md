@@ -13,7 +13,7 @@ Elle filtre 50 à 300 % de mon TDC et trie (TDC, distance, alliance, pseudo), ma
 ## Comportement
 
 - **Où** : `ennemie.php`, encart repliable « Cibles à portée (N) » au-dessus du formulaire du jeu, déplié par défaut ; replié ou non est mémorisé par serveur. Rien sur le formulaire d'attaque (`ennemie.php?Attaquer=…`). Les lignes du jeu ne sont pas touchées.
-- **Qui** : TDC entre 50 % (inclus) et 300 % (exclu) de mon TDC en direct (`#quantite_tdc`). Sont masqués : moi, mon alliance, les bannis.
+- **Qui** : TDC entre 50 % (inclus) et 300 % (exclu) de mon TDC en direct (`#quantite_tdc`). Sont masqués : moi, mon alliance. Les bannis restent (depuis le 2026-12-03), état « banni » : le jeu laisse les attaquer (`../research/fourmizzz-pages.md`).
 - **Données** : exports publics des joueurs et des alliances (horaires, en cache). Pour les joueurs que le tableau du jeu affiche, son TDC en direct et son état remplacent ceux de l'export ; la protection débutant (« Nouveau ») n'est connue que pour eux. Position et alliance d'après l'export ; Vitesse d'attaque mémorisée (`game-levels`). Export injoignable ou Vitesse d'attaque illisible : l'encart s'affiche quand même, avec la raison (« L'export public de Fourmizzz ne répond pas… », « Niveaux inconnus : passez par le Laboratoire… »).
 - **Protection débutant** : quand le jeu dit que je suis protégé (« Vous profitez de la protection débutant… »), l'encart le rappelle en tête : attaquer y met fin.
 - **Colonnes** :

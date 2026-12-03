@@ -18,7 +18,7 @@ Juger une autre alliance face à la sienne : qui peut prendre qui, avec qui elle
 - **En tête**, pour chaque côté : le TDC exposé (somme des membres à portée d'au moins un adverse), le nombre de membres hors de toute portée, et la distance médiane entre les deux groupes (en cases).
 - **Deux tableaux** : « Leurs membres » puis « Les nôtres ». Une ligne par membre : pseudo, TDC, nombre d'adverses qu'il peut prendre, le plus proche qu'il peut prendre (pseudo, cases). Dans le jeu, sur « Leurs membres », mon trajet vers lui (ma Vitesse d'attaque est la seule connue). Triables, par nombre d'adverses décroissant par défaut.
 - Pas de matrice : à 60 × 60, illisible.
-- Membres en vacances ou bannis : grisés, hors des totaux.
+- Membres en vacances : grisés, « (vacances) », hors des totaux et de toute portée. Bannis (depuis le 2026-12-03) : grisés, « (banni) », en fin de liste ; ils n'attaquent plus mais **restent des cibles** (le jeu laisse les attaquer) : comptés dans le TDC exposé, le « plus proche » des adverses et la distance médiane. Une alliance bannie entière montre ainsi qui, chez nous, en est le plus près.
 
 ## Bloc diplomatique
 

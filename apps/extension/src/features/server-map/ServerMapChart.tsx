@@ -27,7 +27,10 @@ interface Props {
   players: readonly Player[];
   highlighted: ReadonlyMap<Player, Chip>;
   me: Player | null;
-  /** « Afficher : » my marker (hidden, I am a point of my alliance like the others), the other players, every name. */
+  /**
+   * « Afficher : » my marker (hidden, I am a point of my alliance like the others), the other players, every name, the
+   * banned (`players` holds them only then).
+   */
   display: MapDisplay;
   onDisplay: (change: Partial<MapDisplay>) => void;
   reference: Player | null;
@@ -68,7 +71,7 @@ export function ServerMapChart(props: Props) {
     onReference,
     onOpenProfile,
   } = props;
-  const { showMe, others, allNames } = display;
+  const { showMe, others, allNames, banned } = display;
   /** Drawn apart with its marker; hidden, I am drawn as a member of my alliance's chip. */
   const marked = showMe ? me : null;
   const { chartRef, boxRef, width, height, zoomTo, resetZoom } = useMapChart((width) =>
@@ -168,6 +171,10 @@ export function ServerMapChart(props: Props) {
               onChange={(event) => onDisplay({ allNames: event.target.checked })}
             />{" "}
             tous les noms
+          </label>
+          <label className="banned" title="Les joueurs bannis, marqués d'une croix">
+            <input type="checkbox" checked={banned} onChange={(event) => onDisplay({ banned: event.target.checked })} />{" "}
+            les bannis
           </label>
         </fieldset>
         <div className="zoom-buttons">

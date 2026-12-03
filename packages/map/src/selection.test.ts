@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Alliance, Player } from "@optizzz/game/exports";
-import { addChip, highlightedPlayers, initialChips, searchSuggestions, type Chip } from "./selection";
+import {
+  addChip,
+  highlightedPlayers,
+  initialChips,
+  needsBanned,
+  searchSuggestions,
+  shownPlayers,
+  type Chip,
+} from "./selection";
 
 let nextId = 1;
 const player = (pseudo: string, fields: Partial<Player> = {}): Player => ({
@@ -38,34 +46,56 @@ describe("searchSuggestions", () => {
     player("Banni", { isBanned: true }),
     player("Angelo"),
   ];
+  const shown = shownPlayers(players, false);
   const alliances = [alliance("ANGE", "Les anges", 12), alliance("Evo", "Évolution")];
 
   it("ignores case and accents, prefixes first", () => {
-    const labels = searchSuggestions("elod", players, alliances, []).map((s) => s.label);
+    const labels = searchSuggestions("elod", shown, alliances, []).map((s) => s.label);
     expect(labels).toEqual(["Élodie", "Melodie"]);
   });
 
-  it("finds alliances by tag or name, and players, the banned left out", () => {
-    expect(searchSuggestions("ange", players, alliances, []).map((s) => s.target)).toEqual([
+  it("finds alliances by tag or name, and players, the banned only when shown", () => {
+    expect(searchSuggestions("ange", shown, alliances, []).map((s) => s.target)).toEqual([
       { kind: "alliance", tag: "ANGE" },
       { kind: "player", id: players[3]?.id },
     ]);
-    expect(searchSuggestions("evolu", players, alliances, []).map((s) => s.label)).toEqual(["Evo"]);
-    expect(searchSuggestions("ban", players, alliances, [])).toEqual([]);
+    expect(searchSuggestions("evolu", shown, alliances, []).map((s) => s.label)).toEqual(["Evo"]);
+    expect(searchSuggestions("ban", shown, alliances, [])).toEqual([]);
+    expect(searchSuggestions("ban", shownPlayers(players, true), alliances, [])).toEqual([
+      { target: { kind: "player", id: players[2]?.id }, label: "Banni", detail: "sans alliance · 0 ; 0 · banni" },
+    ]);
   });
 
   it("leaves out what is already chosen, and gives at most `limit`", () => {
     const chips: Chip[] = [{ kind: "alliance", tag: "ANGE", color: "#000" }];
-    expect(searchSuggestions("ange", players, alliances, chips).map((s) => s.label)).toEqual(["Angelo"]);
-    expect(searchSuggestions("e", players, alliances, [], 2)).toHaveLength(2);
-    expect(searchSuggestions("  ", players, alliances, [])).toEqual([]);
+    expect(searchSuggestions("ange", shown, alliances, chips).map((s) => s.label)).toEqual(["Angelo"]);
+    expect(searchSuggestions("e", shown, alliances, [], 2)).toHaveLength(2);
+    expect(searchSuggestions("  ", shown, alliances, [])).toEqual([]);
   });
 
   it("offers the players without an alliance as one chip, counting them", () => {
-    const [first] = searchSuggestions("sans al", players, alliances, []);
+    const [first] = searchSuggestions("sans al", shown, alliances, []);
     expect(first).toEqual({ target: { kind: "unaffiliated" }, label: "Sans alliance", detail: "2 joueurs" });
+    expect(searchSuggestions("sans al", shownPlayers(players, true), alliances, [])[0]?.detail).toBe("3 joueurs");
     const chips: Chip[] = [{ kind: "unaffiliated", color: "#000" }];
-    expect(searchSuggestions("sans al", players, alliances, chips)).toEqual([]);
+    expect(searchSuggestions("sans al", shown, alliances, chips)).toEqual([]);
+  });
+});
+
+describe("needsBanned", () => {
+  const veil = [player("V1", { alliance: "VEIL", isBanned: true }), player("V2", { alliance: "veil", isBanned: true })];
+  const evo = [player("E1", { alliance: "EVO" }), player("E2", { alliance: "EVO", isBanned: true })];
+  const all = [...veil, ...evo];
+
+  it("asks for the banned when a chip stands for none but them", () => {
+    expect(needsBanned([{ kind: "alliance", tag: "VEIL" }], all)).toBe(true);
+    expect(needsBanned([{ kind: "player", id: evo[1]?.id ?? 0 }], all)).toBe(true);
+  });
+
+  it("does not when each chip has someone not banned, or no one at all", () => {
+    expect(needsBanned([{ kind: "alliance", tag: "EVO" }], all)).toBe(false);
+    expect(needsBanned([{ kind: "alliance", tag: "NONE" }], all)).toBe(false);
+    expect(needsBanned([], all)).toBe(false);
   });
 });
 
@@ -107,7 +137,7 @@ describe("initialChips", () => {
 });
 
 describe("highlightedPlayers", () => {
-  it("colours each chosen player by its chip, a player's own chip over its alliance's, banned left out", () => {
+  it("colours each chosen player by its chip, a player's own chip over its alliance's, the banned when shown", () => {
     const a = player("A", { alliance: "EVO" });
     const b = player("B", { alliance: "EVO" });
     const banned = player("C", { alliance: "evo", isBanned: true });
@@ -115,10 +145,16 @@ describe("highlightedPlayers", () => {
       { kind: "player", id: b.id, color: "#b" },
       { kind: "alliance", tag: "Evo", color: "#e" },
     ];
-    const highlighted = highlightedPlayers(chips, [a, b, banned, player("D")]);
+    const all = [a, b, banned, player("D")];
+    const highlighted = highlightedPlayers(chips, shownPlayers(all, false));
     expect([...highlighted].map(([p, chip]) => [p.pseudo, chip.color])).toEqual([
       ["A", "#e"],
       ["B", "#b"],
+    ]);
+    expect([...highlightedPlayers(chips, shownPlayers(all, true)).keys()].map((p) => p.pseudo)).toEqual([
+      "A",
+      "B",
+      "C",
     ]);
   });
 
@@ -145,7 +181,7 @@ describe("highlightedPlayers", () => {
       { kind: "unaffiliated", color: "#u" },
       { kind: "player", id: c.id, color: "#c" },
     ];
-    const highlighted = highlightedPlayers(chips, [a, b, c, player("D", { isBanned: true })]);
+    const highlighted = highlightedPlayers(chips, shownPlayers([a, b, c, player("D", { isBanned: true })], false));
     expect([...highlighted].map(([p, chip]) => [p.pseudo, chip.color])).toEqual([
       ["B", "#u"],
       ["C", "#c"],

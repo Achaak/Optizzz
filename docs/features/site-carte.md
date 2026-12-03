@@ -10,7 +10,7 @@ Décidé lors d'une session de cadrage (`/grill-me`) le 2026-10-22. Reprend la C
 ## Comportement
 
 - **Adresse** : `/s5/map`, indexée comme les autres pages de serveur. L'état tient dans le fragment de l'adresse (`#p=1.<base64url>`, format versionné de `site-outils.md` : puces, couleurs, filtres, référence, vitesse), jamais envoyé au site : un lien partagé rouvre la même carte. Un lien illisible (tronqué, retouché, version inconnue) ouvre une carte vide avec « Ce lien n'est pas valide ». Sans état dans l'adresse, la dernière sélection du serveur est reprise du navigateur (`localStorage`). Les anciens liens `/s5/carte?p=…` ne sont pas relus (404, sans redirection).
-- **Comme dans l'extension** : fond de tous les joueurs (bannis exclus), puces (joueur, alliance, « Sans alliance »), une couleur par puce, filtres TDC, Fourmilière et Technologie, pseudos ou tags selon le zoom, cadrage, survol, clic qui fait d'un joueur la **référence** des distances, tableau trié par distance.
+- **Comme dans l'extension** : fond de tous les joueurs (bannis exclus, sauf avec la case « les bannis », en croix), puces (joueur, alliance, « Sans alliance »), une couleur par puce, filtres TDC, Fourmilière et Technologie, pseudos ou tags selon le zoom, cadrage, survol, clic qui fait d'un joueur la **référence** des distances, tableau trié par distance.
 - **Adapté** : « + Pactes / Guerres de [alliance] » pour une alliance choisie (au lieu de « mes ») ; filtre « à portée de la référence » (au lieu de « à ma portée »).
 - **Retiré** : « ma position » et tout ce qui suppose un joueur connecté.
 - **Trajet** : champ « Vitesse d'attaque » au-dessus du tableau (niveau 0 par défaut, gardé dans l'adresse), trajet depuis la référence ; sans référence, pas de colonne Trajet.

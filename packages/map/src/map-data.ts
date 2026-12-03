@@ -20,28 +20,30 @@ export const mapDataSchema = z.object({
     technology: column(z.number()),
     /** 1 on holiday. */
     holiday: column(z.union([z.literal(0), z.literal(1)])),
+    /** 1 banned. Optional: a map the cron wrote before 2026-12-03 has none, its banned players left out. */
+    banned: column(z.union([z.literal(0), z.literal(1)])).optional(),
   }),
   alliances: z.array(allianceSchema),
 });
 
 export type MapData = z.infer<typeof mapDataSchema>;
 
-/** The map's columns, the banned left out (the map never draws them). */
+/** The map's columns, every player (the banned too: the map draws them on demand). */
 export function encodeMapData(version: string, players: readonly Player[], alliances: readonly Alliance[]): MapData {
-  const shown = players.filter((player) => !player.isBanned);
   return {
     version,
     players: {
-      id: shown.map((player) => player.id),
-      pseudo: shown.map((player) => player.pseudo),
-      alliance: shown.map((player) => player.alliance),
-      master: shown.map((player) => player.masterPlayerId),
-      x: shown.map((player) => player.x),
-      y: shown.map((player) => player.y),
-      field: shown.map((player) => player.field),
-      building: shown.map((player) => player.buildingScore),
-      technology: shown.map((player) => player.technologyScore),
-      holiday: shown.map((player) => (player.onHoliday ? 1 : 0)),
+      id: players.map((player) => player.id),
+      pseudo: players.map((player) => player.pseudo),
+      alliance: players.map((player) => player.alliance),
+      master: players.map((player) => player.masterPlayerId),
+      x: players.map((player) => player.x),
+      y: players.map((player) => player.y),
+      field: players.map((player) => player.field),
+      building: players.map((player) => player.buildingScore),
+      technology: players.map((player) => player.technologyScore),
+      holiday: players.map((player) => (player.onHoliday ? 1 : 0)),
+      banned: players.map((player) => (player.isBanned ? 1 : 0)),
     },
     alliances: [...alliances],
   };
@@ -49,7 +51,7 @@ export function encodeMapData(version: string, players: readonly Player[], allia
 
 /**
  * Players and alliances back from the columns. What the map does not use is left at its neutral value: no grade,
- * no Combat score, none banned.
+ * no Combat score.
  */
 export function decodeMapData(data: MapData): { version: string; players: Player[]; alliances: Alliance[] } {
   const { players: columns } = data;
@@ -66,7 +68,7 @@ export function decodeMapData(data: MapData): { version: string; players: Player
     technologyScore: columns.technology[i] ?? 0,
     trophyScore: 0,
     onHoliday: columns.holiday[i] === 1,
-    isBanned: false,
+    isBanned: columns.banned?.[i] === 1,
   }));
   return { version: data.version, players, alliances: data.alliances };
 }

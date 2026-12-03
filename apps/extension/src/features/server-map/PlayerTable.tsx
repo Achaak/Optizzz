@@ -36,7 +36,9 @@ const COLUMNS: { key: SortKey | null; label: string; title?: string; num?: boole
 ];
 
 function state(player: Player): string {
-  return [player.onHoliday && "vacances", player.masterPlayerId !== null && "colonisé"].filter(Boolean).join(", ");
+  return [player.isBanned && "banni", player.onHoliday && "vacances", player.masterPlayerId !== null && "colonisé"]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export function PlayerTable(props: Props) {

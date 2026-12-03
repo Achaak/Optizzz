@@ -2,7 +2,7 @@
 // for colour blindness (docs/adr/0003-daltonisme.md).
 export interface MapPalette {
   text: string;
-  /** A player on holiday. */
+  /** The name of a player on holiday or banned. */
   holiday: string;
   /** Every player of the server under the ones chosen. */
   background: string;

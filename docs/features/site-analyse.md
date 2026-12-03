@@ -47,7 +47,7 @@ Depuis le 2026-11-20, un flood n'est apparié qu'au cm² près (l'attaquant gagn
 
 ## Pages
 
-- **Fiche joueur** (`/[server]/players/[id]`) : tuiles Portée (combien peuvent l'attaquer, combien il peut attaquer), État (inactif probable d'après ses nuits), Plage calme, Rang relatif sur 7 j ; les deux grilles « Quand son TDC bouge » ; les floods probables sur 30 jours (Tous, Perdus, Pris) ; les 5 alliances qui l'ont le plus à portée. Le rang relatif du site écarte les joueurs dont rien n'a bougé de la semaine, au lieu de la règle des 3 nuits (calculée en une requête sur tout le serveur).
+- **Fiche joueur** (`/[server]/players/[id]`) : tuiles Portée (combien peuvent l'attaquer, combien il peut attaquer ; sans les joueurs en vacances, et les bannis seulement comme cibles), État (inactif probable d'après ses nuits), Plage calme, Rang relatif sur 7 j ; les deux grilles « Quand son TDC bouge » ; les floods probables sur 30 jours (Tous, Perdus, Pris) ; les 5 alliances qui l'ont le plus à portée. Le rang relatif du site écarte les joueurs dont rien n'a bougé de la semaine, au lieu de la règle des 3 nuits (calculée en une requête sur tout le serveur).
 - **Fiche alliance** (`/[server]/alliances/[tag]`) : Face-à-face (champ « Face-à-face avec… », prérempli par l'alliance de mon Espace quand je suis connecté), Bloc diplomatique, Colonies, Floods probables par alliance (`analyse-alliances.md`).
 - **Liste des joueurs** (`/[server]/players`) : case « Inactifs probables » : les joueurs dont les scores n'ont pas changé depuis au moins 3 nuits, ni en vacances ni bannis. Ceux qui n'ont fait que perdre du TDC n'y sont pas (une perte ouvre une nouvelle nuit).
 - Visibles par tout visiteur, avec « Calculé d'après l'export public de Fourmizzz, relevé chaque heure. »

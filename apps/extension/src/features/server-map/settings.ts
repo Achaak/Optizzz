@@ -9,9 +9,11 @@ export interface MapDisplay {
   others: boolean;
   /** Every chosen player's pseudo written, whatever the zoom. */
   allNames: boolean;
+  /** The banned players, searched, chosen and drawn with a cross. */
+  banned: boolean;
 }
 
-export const DEFAULT_DISPLAY: MapDisplay = { showMe: true, others: true, allNames: false };
+export const DEFAULT_DISPLAY: MapDisplay = { showMe: true, others: true, allNames: false, banned: false };
 
 /** What the server map remembers per server. */
 export interface ServerMapSettings extends MapDisplay {

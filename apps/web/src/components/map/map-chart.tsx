@@ -29,6 +29,8 @@ export interface MapDisplay {
   others: boolean;
   /** Every chosen player's pseudo, whatever the zoom. */
   allNames: boolean;
+  /** The banned players, searched, chosen and drawn with a cross (`players` holds them only then). */
+  banned: boolean;
 }
 
 interface Props {
@@ -131,6 +133,14 @@ export function MapChart(props: Props) {
               onChange={(event) => props.onDisplay({ allNames: event.target.checked })}
             />
             tous les noms
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={display.banned}
+              onChange={(event) => props.onDisplay({ banned: event.target.checked })}
+            />
+            les bannis
           </label>
         </fieldset>
         <div className="flex gap-2">

@@ -14,6 +14,8 @@ export interface AllianceMember {
   /** Hunting field (TDC), cm². */
   field: number;
   onHoliday: boolean;
+  /** Attacks no more, but can still be attacked. */
+  isBanned: boolean;
 }
 
 /** The sender: a player (`id` and `field` known) or a position (both null). */
@@ -62,10 +64,10 @@ export function allianceTrips({
 
 const RANGE_WORDS = { in: "à portée", small: "trop petit", big: "trop gros" } as const;
 
-/** « à portée », « trop petit », « trop gros », followed by « en vacances » when they are. */
+/** « à portée », « trop petit », « trop gros », followed by « en vacances » or « banni » when they are. */
 export function rangeWord(trip: AllianceTrip): string {
-  const words = [trip.range && RANGE_WORDS[trip.range], trip.onHoliday && "en vacances"].filter(Boolean);
-  return words.join(" · ");
+  const words = [trip.range && RANGE_WORDS[trip.range], trip.onHoliday && "en vacances", trip.isBanned && "banni"];
+  return words.filter(Boolean).join(" · ");
 }
 
 /** « Copier le tableau »: one line per member, to paste on Discord. */

@@ -7,14 +7,19 @@ export interface FaceOffInput {
   field: number;
   x: number;
   y: number;
-  /** On holiday or banned: listed, out of the totals and of the reach. */
-  unavailable: boolean;
+  /** Neither attacks nor can be attacked: listed, out of the totals and of the reach. */
+  onHoliday: boolean;
+  /** Attacks no more, but can still be attacked (the game keeps the attack link): a target like any other. */
+  isBanned: boolean;
 }
+
+/** Why a member is set apart: on holiday (out of everything) or banned (a target only). */
+export type FaceOffState = "holiday" | "banned" | null;
 
 export interface FaceOffMember {
   pseudo: string;
   field: number;
-  unavailable: boolean;
+  state: FaceOffState;
   /** How many on the other side it can attack. */
   canTake: number;
   /** The nearest of them, distance in squares. */
@@ -22,14 +27,14 @@ export interface FaceOffMember {
 }
 
 export interface FaceOffSide {
-  /** Most targets first, then the biggest; the unavailable last. */
+  /** Most targets first, then the biggest; the banned, then those on holiday, last. */
   members: FaceOffMember[];
   /** The field of the members at least one on the other side can attack. */
   exposedField: number;
   exposedCount: number;
   /** Members who can neither attack nor be attacked by anyone on the other side. */
   outOfReach: number;
-  /** Members neither on holiday nor banned. */
+  /** Members who can be attacked: not on holiday (the banned in). */
   available: number;
 }
 
@@ -40,26 +45,35 @@ export interface FaceOff {
   medianDistance: number | null;
 }
 
+const stateOf = (member: FaceOffInput): FaceOffState =>
+  member.onHoliday ? "holiday" : member.isBanned ? "banned" : null;
+const attacks = (member: FaceOffInput) => !member.onHoliday && !member.isBanned;
+const attackable = (member: FaceOffInput) => !member.onHoliday;
+const rank = (state: FaceOffState) => (state === "banned" ? 1 : state === "holiday" ? 2 : 0);
+
 function side(members: readonly FaceOffInput[], others: readonly FaceOffInput[]): FaceOffSide {
-  const active = others.filter((other) => !other.unavailable);
+  const targets = others.filter(attackable);
+  const attackers = others.filter(attacks);
   const rows = members.map((member): FaceOffMember => {
-    const targets = member.unavailable ? [] : active.filter((other) => inRange(member.field, other.field));
-    const nearest = targets
+    const inReach = attacks(member) ? targets.filter((other) => inRange(member.field, other.field)) : [];
+    const nearest = inReach
       .map((other) => ({ pseudo: other.pseudo, distance: distance(member, other) }))
       .sort((a, b) => a.distance - b.distance)[0];
     return {
       pseudo: member.pseudo,
       field: member.field,
-      unavailable: member.unavailable,
-      canTake: targets.length,
+      state: stateOf(member),
+      canTake: inReach.length,
       nearest: nearest ?? null,
     };
   });
-  rows.sort((a, b) => Number(a.unavailable) - Number(b.unavailable) || b.canTake - a.canTake || b.field - a.field);
-  const available = members.filter((member) => !member.unavailable);
-  const exposed = available.filter((member) => active.some((other) => inRange(other.field, member.field)));
+  rows.sort((a, b) => rank(a.state) - rank(b.state) || b.canTake - a.canTake || b.field - a.field);
+  const available = members.filter(attackable);
+  const exposed = available.filter((member) => attackers.some((other) => inRange(other.field, member.field)));
   const outOfReach = available.filter(
-    (member) => !active.some((other) => inRange(other.field, member.field) || inRange(member.field, other.field)),
+    (member) =>
+      !attackers.some((other) => inRange(other.field, member.field)) &&
+      !(attacks(member) && targets.some((other) => inRange(member.field, other.field))),
   );
   return {
     members: rows,
@@ -79,7 +93,7 @@ function median(values: number[]): number | null {
 
 export function faceOff(ours: readonly FaceOffInput[], theirs: readonly FaceOffInput[]): FaceOff {
   const distances = ours
-    .filter((member) => !member.unavailable)
-    .flatMap((member) => theirs.filter((other) => !other.unavailable).map((other) => distance(member, other)));
+    .filter(attackable)
+    .flatMap((member) => theirs.filter(attackable).map((other) => distance(member, other)));
   return { ours: side(ours, theirs), theirs: side(theirs, ours), medianDistance: median(distances) };
 }

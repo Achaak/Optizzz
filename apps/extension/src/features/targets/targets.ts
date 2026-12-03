@@ -92,7 +92,7 @@ function exportState(player: Player, byId: Map<number, Player>): Pick<EnemyRow, 
   return { state: "free", master: null };
 }
 
-/** Players I may attack, nearest first; me, my alliance and the banned left out. */
+/** Players I may attack, nearest first; me and my alliance left out (the banned stay: the game lets them be attacked). */
 export function listTargets(input: TargetsInput, now: Date): Target[] {
   const byId = new Map(input.players.map((player) => [player.id, player]));
   const alliances = new Map(input.alliances.map((alliance) => [alliance.tag.toLowerCase(), alliance]));
@@ -111,7 +111,7 @@ export function listTargets(input: TargetsInput, now: Date): Target[] {
       const row = live.get(player.pseudo.toLowerCase());
       const field = row?.field ?? player.field;
       const { state, master } = row ?? exportState(player, byId);
-      if (state === "banned" || !inRange(myField, field)) return [];
+      if (!inRange(myField, field)) return [];
 
       const diplomacy = diplomacyWith(myAlliance, allianceOf(player.alliance));
       const squares = distance(myPlayer, player);
@@ -131,7 +131,8 @@ export function listTargets(input: TargetsInput, now: Date): Target[] {
           stateLive: row !== undefined,
           master,
           diplomacy,
-          attackableNow: (state === "free" || state === "colonized") && diplomacy?.kind !== "pact",
+          attackableNow:
+            (state === "free" || state === "colonized" || state === "banned") && diplomacy?.kind !== "pact",
           canAttackMe: inRange(field, myField),
         },
       ];

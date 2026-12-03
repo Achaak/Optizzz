@@ -20,7 +20,9 @@ const COLUMNS: { key: SortKey | null; label: string; num?: boolean }[] = [
 ];
 
 const stateOf = (player: Player) =>
-  [player.onHoliday && "vacances", player.masterPlayerId !== null && "colonisé"].filter(Boolean).join(", ");
+  [player.isBanned && "banni", player.onHoliday && "vacances", player.masterPlayerId !== null && "colonisé"]
+    .filter(Boolean)
+    .join(", ");
 
 /** The chosen players, nearest to the reference first. */
 export function PlayerTable(props: {

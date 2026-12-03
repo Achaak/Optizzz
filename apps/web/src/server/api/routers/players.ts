@@ -37,15 +37,24 @@ export const playersRouter = createTRPCRouter({
     ),
 
   /**
-   * The members of the alliances `tags` (as the export writes them), banned players left out: the travel tool towards
-   * alliances. Ten alliances at most, about 2,000 members.
+   * The members of the alliances `tags` (as the export writes them), the banned too (they can still be attacked): the
+   * travel tool towards alliances. Ten alliances at most, about 2,000 members.
    */
   byAlliances: publicProcedure
     .input(z.object({ server: serverId, tags: z.array(z.string().min(1).max(20)).min(1).max(10) }))
     .query(({ ctx, input }) =>
       ctx.db.player.findMany({
-        where: { server: input.server, alliance: { in: input.tags }, isBanned: false },
-        select: { id: true, pseudo: true, alliance: true, x: true, y: true, field: true, onHoliday: true },
+        where: { server: input.server, alliance: { in: input.tags } },
+        select: {
+          id: true,
+          pseudo: true,
+          alliance: true,
+          x: true,
+          y: true,
+          field: true,
+          onHoliday: true,
+          isBanned: true,
+        },
       }),
     ),
 

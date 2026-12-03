@@ -14,6 +14,7 @@ const member = (pseudo: string, x: number, y: number, field: number, more: Parti
   y,
   field,
   onHoliday: false,
+  isBanned: false,
   ...more,
 });
 
@@ -73,6 +74,8 @@ describe("the attack range", () => {
     expect(lasiusTrip && rangeWord(lasiusTrip)).toBe("trop gros · en vacances");
     const [fromPosition] = trips([lasius], { ...formica, id: null, field: null });
     expect(fromPosition && rangeWord(fromPosition)).toBe("en vacances");
+    const [banned] = trips([member("Banni", 50, 28, 900_000, { isBanned: true })]);
+    expect(banned && rangeWord(banned)).toBe("à portée · banni");
   });
 });
 

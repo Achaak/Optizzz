@@ -529,7 +529,7 @@ export async function allianceAnalysis(server: string) {
   };
 }
 
-/** The two alliances' members, for their face-off: position, live field of the last reading, on holiday or banned. */
+/** The two alliances' members, for their face-off: position, field of the last reading, on holiday or banned. */
 export async function faceOffMembers(server: string, tag: string, other: string) {
   const members = await db.player.findMany({
     where: {
@@ -541,13 +541,7 @@ export async function faceOffMembers(server: string, tag: string, other: string)
   const of = (which: string) =>
     members
       .filter((member) => member.alliance?.toLowerCase() === which.toLowerCase())
-      .map(({ pseudo, field, x, y, onHoliday, isBanned }) => ({
-        pseudo,
-        field,
-        x,
-        y,
-        unavailable: onHoliday || isBanned,
-      }));
+      .map(({ pseudo, field, x, y, onHoliday, isBanned }) => ({ pseudo, field, x, y, onHoliday, isBanned }));
   return { ours: of(other), theirs: of(tag) };
 }
 
@@ -585,15 +579,17 @@ export async function playerHourly(server: string, id: number, now = new Date())
 
 /**
  * How a player stands against the server: how many can attack it and how many it can attack (50 % included, 300 %
- * excluded), and the alliances with the most members either way.
+ * excluded), and the alliances with the most members either way. Those on holiday are out of both; the banned attack
+ * no more but can still be attacked.
  */
 export async function playerReach(server: string, field: number) {
   const rows = await db.$queryRaw<{ alliance: string | null; attackers: bigint; targets: bigint }[]>`
     SELECT alliance,
-      count(*) FILTER (WHERE field <= 2 * ${field}::float8 AND field > ${field}::float8 / 3) AS attackers,
+      count(*) FILTER (WHERE NOT "isBanned" AND field <= 2 * ${field}::float8 AND field > ${field}::float8 / 3)
+        AS attackers,
       count(*) FILTER (WHERE field * 2 >= ${field}::float8 AND field < 3 * ${field}::float8) AS targets
     FROM "Player"
-    WHERE server = ${server} AND NOT "onHoliday" AND NOT "isBanned" AND field <> ${field}::float8
+    WHERE server = ${server} AND NOT "onHoliday" AND field <> ${field}::float8
     GROUP BY alliance`;
   const counted = rows.map((row) => ({
     alliance: row.alliance,

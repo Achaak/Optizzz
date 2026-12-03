@@ -13,7 +13,7 @@ import { allianceCenters } from "./view";
 
 export interface ServerMapInput {
   palette: MapPalette;
-  /** Every player of the server, the banned left out. */
+  /** The players the map shows (`shownPlayers`): the banned are drawn apart, with a cross. */
   players: readonly Player[];
   highlighted: ReadonlyMap<Player, Chip>;
   me: Player | null;
@@ -40,7 +40,21 @@ export interface ServerMapInput {
   measure?: (text: string, bold: boolean) => number;
 }
 
-export const SERIES = { background: 0, chosen: 1, me: 2, tags: 3 } as const;
+export const SERIES = { background: 0, chosen: 1, me: 2, tags: 3, banned: 4 } as const;
+
+/** A cross: a banned player is told by its shape, not only its colour (docs/adr/0003-daltonisme.md). */
+const BANNED_SYMBOL = "path://M2,0L5,3L8,0L10,2L7,5L10,8L8,10L5,7L2,10L0,8L3,5L0,2Z";
+
+/** The background in two series, the banned apart with their cross; kept per `players` (clicks reuse it). */
+const splits = new WeakMap<readonly Player[], { others: Player[]; banned: Player[] }>();
+function split(players: readonly Player[]) {
+  let found = splits.get(players);
+  if (!found) {
+    found = { others: players.filter((player) => !player.isBanned), banned: players.filter((p) => p.isBanned) };
+    splits.set(players, found);
+  }
+  return found;
+}
 
 const colonized = (player: Player) => (player.masterPlayerId !== null ? "⛓ " : "");
 const nameOf = (player: Player) => `${colonized(player)}${player.pseudo}`;
@@ -55,6 +69,7 @@ function tooltipLines(player: Player, input: ServerMapInput, byId: ReadonlyMap<n
     player.alliance ? `Alliance : ${escapeHtml(player.alliance)}` : "Sans alliance",
     `TDC : ${formatAmount(player.field)} cm²`,
     player.onHoliday ? "En vacances" : null,
+    player.isBanned ? "Compte banni" : null,
     player.masterPlayerId !== null ? `Colonisé par ${master ? escapeHtml(master.pseudo) : "un joueur inconnu"}` : null,
   ];
   const { reference, level } = input;
@@ -112,6 +127,7 @@ export function buildServerMapOption(input: ServerMapInput): EChartsCoreOption {
     const isSet = setApart(player);
     return {
       value: [player.x, player.y],
+      ...(player.isBanned && { symbol: BANNED_SYMBOL }),
       symbolSize: isSet ? SIZE.set : SIZE.chosen,
       itemStyle: {
         color: chip.color,
@@ -122,13 +138,15 @@ export function buildServerMapOption(input: ServerMapInput): EChartsCoreOption {
       label: {
         ...spotLabel(spots.get(player.id)),
         formatter: nameOf(player),
-        color: player.onHoliday ? input.palette.holiday : input.palette.text,
+        color: player.onHoliday || player.isBanned ? input.palette.holiday : input.palette.text,
         fontWeight: player.id === reference?.id && player.id !== input.plainId ? "bold" : "normal",
       },
     };
   });
 
   const tags = pseudos ? [] : allianceCenters(new Map(chosen));
+  const background = split(players);
+  const others = input.others !== false;
 
   return {
     animation: false,
@@ -139,14 +157,7 @@ export function buildServerMapOption(input: ServerMapInput): EChartsCoreOption {
     tooltip: {
       confine: true,
       formatter: (params: { seriesIndex?: number; dataIndex: number }) => {
-        const player =
-          params.seriesIndex === SERIES.background
-            ? players[params.dataIndex]
-            : params.seriesIndex === SERIES.chosen
-              ? chosen[params.dataIndex]?.[0]
-              : params.seriesIndex === SERIES.me
-                ? me
-                : undefined;
+        const player = playerAt(input, params);
         return player ? tooltipLines(player, input, byId) : "";
       },
     },
@@ -158,7 +169,7 @@ export function buildServerMapOption(input: ServerMapInput): EChartsCoreOption {
         largeThreshold: 2000,
         symbolSize: 4,
         itemStyle: { color: input.palette.background },
-        data: input.others === false ? [] : players.map((player) => [player.x, player.y]),
+        data: others ? background.others.map((player) => [player.x, player.y]) : [],
         emphasis: { disabled: true },
       },
       {
@@ -208,6 +219,18 @@ export function buildServerMapOption(input: ServerMapInput): EChartsCoreOption {
         labelLayout: { hideOverlap: true },
         z: 5,
       },
+      {
+        type: "scatter",
+        large: true,
+        largeThreshold: 2000,
+        symbol: BANNED_SYMBOL,
+        symbolSize: 6,
+        itemStyle: { color: input.palette.background },
+        data: others ? background.banned.map((player) => [player.x, player.y]) : [],
+        emphasis: { disabled: true },
+        // Under the chosen ones, as the rest of the background.
+        z: 1,
+      },
     ],
   };
 }
@@ -217,7 +240,8 @@ export function playerAt(
   input: Pick<ServerMapInput, "players" | "highlighted" | "me">,
   event: { seriesIndex?: number; dataIndex: number },
 ): Player | undefined {
-  if (event.seriesIndex === SERIES.background) return input.players[event.dataIndex];
+  if (event.seriesIndex === SERIES.background) return split(input.players).others[event.dataIndex];
+  if (event.seriesIndex === SERIES.banned) return split(input.players).banned[event.dataIndex];
   if (event.seriesIndex === SERIES.chosen)
     return [...input.highlighted.keys()].filter((player) => player.id !== input.me?.id)[event.dataIndex];
   if (event.seriesIndex === SERIES.me) return input.me ?? undefined;

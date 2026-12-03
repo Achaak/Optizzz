@@ -31,7 +31,7 @@ const alliance: Alliance = {
 };
 
 describe("map data", () => {
-  it("gives the map's players and alliances back, the banned left out", () => {
+  it("gives the map's players and alliances back, the banned too", () => {
     const players = [
       player(1, { alliance: "ABC", onHoliday: true }),
       player(2, { masterPlayerId: 1 }),
@@ -40,9 +40,15 @@ describe("map data", () => {
     const data = mapDataSchema.parse(JSON.parse(JSON.stringify(encodeMapData("202610221400", players, [alliance]))));
     expect(decodeMapData(data)).toEqual({
       version: "202610221400",
-      players: players.slice(0, 2),
+      players,
       alliances: [alliance],
     });
+  });
+
+  it("reads a map written without the banned column: nobody banned", () => {
+    const data = mapDataSchema.parse(encodeMapData("202610221400", [player(1)], []));
+    delete data.players.banned;
+    expect(decodeMapData(data).players).toEqual([player(1)]);
   });
 
   it("refuses columns of the wrong type", () => {

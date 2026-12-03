@@ -49,13 +49,12 @@ function SideTable({ title, side }: { title: string; side: FaceOffSide }) {
         </thead>
         <tbody>
           {side.members.map((member) => (
-            <tr
-              key={member.pseudo}
-              className={`border-t border-border ${member.unavailable ? "text-muted-foreground" : ""}`}
-            >
+            <tr key={member.pseudo} className={`border-t border-border ${member.state ? "text-muted-foreground" : ""}`}>
               <td className="py-1.5 pr-2 font-semibold">
                 {member.pseudo}
-                {member.unavailable && <span className="font-normal"> (vacances ou banni)</span>}
+                {member.state && (
+                  <span className="font-normal"> ({member.state === "holiday" ? "vacances" : "banni"})</span>
+                )}
               </td>
               <td className="px-2 py-1.5 text-right tabular-nums">{formatNumber(member.field)}</td>
               <td className="px-2 py-1.5 text-right tabular-nums">{formatNumber(member.canTake)}</td>
