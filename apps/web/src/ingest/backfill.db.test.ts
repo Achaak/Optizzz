@@ -134,17 +134,17 @@ describe.skipIf(!url)("finding the floods again from the stored moves on Postgre
         isBanned: false,
       })),
     });
-    // 1 loses 1 000; 2 wins exactly 1 000, 3 wins 1 010: only 2 took it.
+    // 1 loses 1 037; 2 wins exactly 1 037, 3 wins 1 047: only 2 took it.
     await db.playerHour.createMany({
       data: [
-        { server: id, playerId: 1, since, at, field: 9000, delta: -1000 },
-        { server: id, playerId: 2, since, at, field: 6000, delta: 1000 },
-        { server: id, playerId: 3, since, at, field: 6010, delta: 1010 },
+        { server: id, playerId: 1, since, at, field: 8963, delta: -1037 },
+        { server: id, playerId: 2, since, at, field: 6037, delta: 1037 },
+        { server: id, playerId: 3, since, at, field: 6047, delta: 1047 },
       ],
     });
     // Found before with the 2 % margin: 3 among the candidates, no attacker.
     await db.probableFlood.create({
-      data: { server: id, since, at, victimId: 1, amount: 1000, candidates: [2, 3], sureness: "candidates" },
+      data: { server: id, since, at, victimId: 1, amount: 1037, candidates: [2, 3], sureness: "candidates" },
     });
     const report = await recomputeFloods(
       db,
@@ -153,7 +153,7 @@ describe.skipIf(!url)("finding the floods again from the stored moves on Postgre
     );
     expect(report).toEqual({ hours: 1, floods: 1 });
     expect(await db.probableFlood.findMany(where)).toMatchObject([
-      { victimId: 1, amount: 1000, attackers: [2], alliance: "AP", sureness: "sure" },
+      { victimId: 1, amount: 1037, attackers: [2], alliance: "AP", sureness: "sure" },
     ]);
   });
 });

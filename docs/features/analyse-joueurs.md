@@ -46,7 +46,7 @@ Un gain arrive au retour d'une chasse ou à l'arrivée d'un flood, des heures ap
 
 ## Floods probables
 
-Règle d'appariement : `site-analyse.md` (trois passes : un pour un, combinaisons de 2 à 4, candidats).
+Règle d'appariement : `site-analyse.md` (trois passes : un pour un, combinaisons de 2, candidats).
 
 - Une ligne par perte ou par gain apparié, la plus récente d'abord : « **aujourd'hui entre 13 h et 14 h** · −1 248 300 · probablement par Pseudo » ; « · probablement par Pseudo et Autre » ; « · par l'alliance ABC, sans savoir qui » ; « · coupable inconnu · 12 joueurs à portée ont gagné dans l'heure » (depuis le 2026-11-20 : la liste des candidats, jusqu'à 20 joueurs de toutes les alliances, ne disait rien) ; « · coupable inconnu ». Entre deux membres de la même alliance, la ligne finit par « · dans l'alliance (chaîne de TDC) ». Dans l'autre sens : « +1 248 300 · probablement pris à Pseudo ».
 - Le mot « probable » partout ; l'infobulle de chaque ligne dit sa sûreté (« un seul joueur à portée a gagné la même chose », « une seule combinaison de joueurs à portée fait la somme », « plusieurs possibilités »).

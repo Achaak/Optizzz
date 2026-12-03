@@ -20,14 +20,28 @@ Sur les seuls joueurs dont le TDC a bougé entre deux exports, et seulement quan
 
 1. **Pertes** : baisse de plus de 1 % de son TDC. **Gains** : toute hausse.
 2. **Candidats** d'une perte : les gagnants dont la victime était à portée au début de l'heure (`inRange`, 50 % inclus, 300 % exclu).
-3. **Passe 1, un pour un** : une perte et un gain exactement égaux (au cm² : l'attaquant gagne ce que la victime perd ; 2 % de marge jusqu'au 2026-11-20), chacun n'ayant que l'autre comme candidat → `sure`.
-4. **Passe 2, plusieurs pour un** : pour une perte restante, une combinaison de 2 à 4 gagnants restants dont la somme fait exactement la perte ; pour un gain restant, de même avec 2 à 4 perdants dont la somme fait exactement le gain. Une seule combinaison → `combination`. Les combinaisons ne sont cherchées qu'entre les 20 plus gros mouvements plausibles (un gain qui ne dépasse pas la perte, une perte qui ne dépasse pas le gain) : sans limite, des milliards de sommes par heure sur S2.
+3. **Passe 1, un pour un** : une perte et un gain exactement égaux (au cm² : l'attaquant gagne ce que la victime perd ; 2 % de marge jusqu'au 2026-11-20), chacun n'ayant que l'autre comme candidat, sur un montant qui n'est pas rond (voir plus bas) → `sure`.
+4. **Passe 2, plusieurs pour un** : pour une perte restante, une paire de gagnants restants dont la somme fait exactement la perte ; pour un gain restant, de même avec une paire de perdants dont la somme fait exactement le gain. Une seule paire, sans montant rond → `combination` (de 2 à 4 jusqu'au 2026-12-03). Les combinaisons ne sont cherchées qu'entre les 20 plus gros mouvements plausibles (un gain qui ne dépasse pas la perte, une perte qui ne dépasse pas le gain) : sans limite, des milliards de sommes par heure sur S2.
 5. **Passe 3** : ce qui reste avec au moins un candidat → `candidates` ; sans candidat → `unknown`.
 6. Si tous les candidats d'une perte sont de la même alliance, elle est notée (« par l'alliance ABC, sans savoir qui »), quelle que soit la sûreté.
 
 Coût mesuré le 2026-11-20 sur deux exports réels consécutifs : S2 (20 645 joueurs), 11 pertes, 13 ms ; S4 (216 785 joueurs), 13 pertes, 55 ms ; toutes « sûres ». Les gains d'une perte sont trouvés par dichotomie sur le TDC de départ.
 
-Un gain mêlé de chasses ne correspond à rien : la perte reste sans coupable plutôt qu'avec un faux. La logique est pure, dans `packages/game/src/analysis/floods.ts` (+ test sur des heures construites à la main).
+Un gain mêlé de chasses ne correspond à rien : la perte reste sans coupable plutôt qu'avec un faux.
+
+### Faux appariements, mesurés le 2026-12-03
+
+Trop de faux positifs signalés. Mesure : les pertes d'une heure rapprochées des gains d'une autre heure (5, 7 et 11 heures plus tard), où tout appariement est faux par construction, rapporté aux appariements des vraies heures. Sur 48 heures de S5 (≈ 135 pertes par heure, 74 gagnants à portée par perte en médiane) :
+
+| Appariement                        | Faux, avant | Faux, après |
+| ---------------------------------- | ----------- | ----------- |
+| `sure`, montant quelconque         | 1,2 %       | 1,2 %       |
+| `sure`, montant rond (× 1 000 cm²) | 27 %        | écarté      |
+| `combination`, une perte, 2 gains  | 7 %         | 6 %         |
+| `combination`, un gain, 2 pertes   | 14 %        | 3 %         |
+| `combination` de 3 ou 4            | 40 à 230 %  | écarté      |
+
+Les chasses se lancent par milliers de cm² et les floods avec des armées rondes : une perte ronde trouve un gain rond par hasard une fois sur quatre, et une règle selon le nombre de gains ronds à portée ne fait pas mieux. Entre 3 ou 4 gains d'une heure chargée, presque toute somme se trouve. Au total, ≈ 5 % de faux appariements avant, ≈ 1,6 % après ; 10 % des appariements de S5 repassent en `candidates`. Sur 20 heures de S2 (bien plus calme : 150 pertes), presque aucun faux, avant comme après. Un montant rond n'est donc jamais apparié (`isRound`) et les combinaisons s'arrêtent à 2. La logique est pure, dans `packages/game/src/analysis/floods.ts` (+ test sur des heures construites à la main).
 
 ## Reprise
 
@@ -35,7 +49,7 @@ Les deux tables partent vides au déploiement (2026-11-20). L'API de Fourmizzz g
 
 Relevé le 2026-11-20 : S5 publie un export par heure depuis un mois (732 sur 30 jours, 0,43 Mo chacun, ≈ 315 Mo) ; S1 à S4 seulement depuis le 14/11 environ (≈ 135 chacun ; 8,5, 4,3, 10 et 44 Mo, soit ≈ 1,1 Go, 580 Mo, 1,4 Go et 5,9 Go). Les pages suivent au passage suivant du cron.
 
-Depuis le 2026-11-20, un flood n'est apparié qu'au cm² près (l'attaquant gagne exactement ce que la victime perd) ; les floods trouvés avant avec 2 % de marge se recalculent sans rien télécharger : `pnpm backfill -- --floods` (`./backfill.sh --floods` sur le VPS) relit les mouvements de `PlayerHour` (le TDC et son écart donnent celui d'avant) et remplace les floods de chaque heure. Les alliances sont alors celles du jour, celles des relevés n'étant pas gardées.
+Depuis le 2026-11-20, un flood n'est apparié qu'au cm² près (l'attaquant gagne exactement ce que la victime perd), et depuis le 2026-12-03 jamais sur un montant rond ni par plus de 2 ; les floods trouvés avant se recalculent sans rien télécharger : `pnpm backfill -- --floods` (`./backfill.sh --floods` sur le VPS) relit les mouvements de `PlayerHour` (le TDC et son écart donnent celui d'avant) et remplace les floods de chaque heure. Les alliances sont alors celles du jour, celles des relevés n'étant pas gardées.
 
 ## Route publique
 

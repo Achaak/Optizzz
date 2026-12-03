@@ -1,6 +1,8 @@
 // Probable floods, from the hunting fields of two exports an hour apart. See docs/features/site-analyse.md.
 // The defender loses what the attacker takes; an hour's gap adds up all that happened in it (several floods, hunts
 // back), so a loss is only matched when the sums agree, and is left without a culprit rather than a wrong one.
+// Measured on real hours (docs/features/site-analyse.md): matched against the gains of another hour, where any match is
+// wrong, a round amount or a sum of three or four still matched; neither is tried any more.
 import { inRange } from "../attack";
 import { sameTag } from "../diplomacy";
 
@@ -28,9 +30,8 @@ export interface ProbableFlood {
 
 /** A loss under this share of the field is not counted (a hunt's losses, the colony tax). */
 const MIN_LOSS = 0.01;
-/** The attacker wins exactly what the victim loses: two sums agree only to the cm² (half a cm² for float noise). */
-/** The largest combination tried: 2 to 4 players. */
-const MAX_COMBINATION = 4;
+/** The largest combination tried: 2 players (or victims). With 3 or 4, a busy hour's gains make almost any sum. */
+const MAX_COMBINATION = 2;
 /** The plausible gains (or losses) a combination is looked for among: beyond, too many sums for the cron. */
 const MAX_CANDIDATES = 20;
 
@@ -42,9 +43,16 @@ interface Move {
   alliance: string | null;
 }
 
+/** The attacker wins exactly what the victim loses: two sums agree only to the cm² (half a cm² for float noise). */
 const close = (value: number, target: number) => Math.abs(value - target) < 0.5;
 
-/** The one combination of 2 to 4 of `pool` (biggest first) whose amounts make `target`; null when none or several. */
+/**
+ * A multiple of 1 000 cm²: hunts are launched in round amounts, and floods with round armies, so a round loss meets a
+ * round gain by chance a quarter of the time on S5. No match rests on one.
+ */
+const isRound = (amount: number) => Math.round(amount) % 1000 === 0;
+
+/** The one combination of 2 of `pool` (biggest first) whose amounts make `target`; null when none or several. */
 function uniqueCombination(pool: readonly Move[], target: number): Move[] | null {
   let found: Move[] | null = null;
   let count = 0;
@@ -107,7 +115,7 @@ export function probableFloods(before: readonly HourPlayer[], after: readonly Ho
   for (const loss of losses) {
     const matching = (candidatesOf.get(loss.id) ?? []).filter((gain) => close(gain.amount, loss.amount));
     const gain = matching.length === 1 ? matching[0] : undefined;
-    if (!gain || used.has(gain.id)) continue;
+    if (!gain || used.has(gain.id) || isRound(loss.amount)) continue;
     const others = (lossesOf.get(gain.id) ?? []).filter((other) => close(gain.amount, other.amount));
     if (others.length !== 1) continue;
     resolved.set(loss.id, { attackers: [gain.id], sureness: "sure" });
@@ -122,7 +130,7 @@ export function probableFloods(before: readonly HourPlayer[], after: readonly Ho
       .sort((a, b) => b.amount - a.amount)
       .slice(0, MAX_CANDIDATES);
     const combination = uniqueCombination(pool, loss.amount);
-    if (!combination) continue;
+    if (!combination || isRound(loss.amount) || combination.some((gain) => isRound(gain.amount))) continue;
     const attackers = combination.map((gain) => gain.id).sort((a, b) => a - b);
     resolved.set(loss.id, { attackers, sureness: "combination" });
     for (const id of attackers) used.add(id);
@@ -135,7 +143,7 @@ export function probableFloods(before: readonly HourPlayer[], after: readonly Ho
       .sort((a, b) => b.amount - a.amount)
       .slice(0, MAX_CANDIDATES);
     const combination = uniqueCombination(pool, gain.amount);
-    if (!combination) continue;
+    if (!combination || isRound(gain.amount) || combination.some((loss) => isRound(loss.amount))) continue;
     for (const loss of combination) resolved.set(loss.id, { attackers: [gain.id], sureness: "combination" });
     used.add(gain.id);
   }
