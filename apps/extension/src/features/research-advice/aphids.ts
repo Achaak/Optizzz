@@ -33,7 +33,7 @@ export function aphidsAdvice(
   const cost = costWithRequirements(stable, rows);
   return {
     cost,
-    gain: stableGain(stable.level, colonyFields, spare),
+    gain: stableGain(stable.level, colonyFields, spare, cost.cost.workers),
     unlockedBy: cost.requirements.find((requirement) => sameName(requirement.name, COMMUNICATION)) ?? null,
   };
 }
@@ -64,6 +64,8 @@ export function aphidsText({ cost, gain }: AphidsAdvice, where: AphidsRow) {
   const atLeast = cost.complete ? "" : " au moins";
   const days = payback(cost.total, gain.daily);
   const trips = gain.extraLoad === null ? null : payback(cost.total, gain.extraLoad);
+  /** The spent workers carried more than the level brings: the convoys never pay it back. */
+  const convoysLose = gain.spare !== null && gain.spare > 0 && gain.extraLoad !== null && gain.extraLoad <= 0;
   const ways = [
     ...(days === null
       ? []
@@ -81,7 +83,10 @@ export function aphidsText({ cost, gain }: AphidsAdvice, where: AphidsRow) {
       ? `${formatNumber(gain.workersSaved)} ouvrières de moins par million envoyé`
       : gain.spare === 0
         ? "aucune ouvrière libre pour les convois"
-        : `+${formatNumber(gain.extraLoad)} par envoi avec vos ${formatNumber(gain.spare)} ouvrières libres`;
+        : `${gain.extraLoad > 0 ? "+" : "−"}${formatNumber(Math.abs(gain.extraLoad))} par envoi avec vos ` +
+          `${formatNumber(gain.spare)} ouvrières libres` +
+          (gain.spent > 0 ? ` moins les ${formatNumber(gain.spent)} dépensées` : "") +
+          (convoysLose ? ` (rentable au-delà de ${formatNumber(gain.breakEven)})` : "");
   const paid = `${formatNumber(cost.total)}${atLeast} ressources${
     cost.cost.workers > 0 ? ` et ${formatNumber(cost.cost.workers)} ouvrières` : ""
   }`;
@@ -92,7 +97,10 @@ export function aphidsText({ cost, gain }: AphidsAdvice, where: AphidsRow) {
         : `Débloque ${STABLE} ${String(cost.level)}${including} :`,
     strong: ways.length
       ? `${where === "stable" ? "remboursé" : "remboursés ensemble"} ${ways.join(", ou ")}`
-      : "ne rapporte qu'au pillage",
+      : convoysLose
+        ? `${where === "stable" ? "jamais remboursé" : "jamais remboursés"} par vos convois : il faudrait plus de ` +
+          `${formatNumber(gain.breakEven)} ouvrières libres`
+        : "ne rapporte qu'au pillage",
     detail: `${colonies} · ${convoys} · coût ${paid}`,
   };
 }
@@ -105,8 +113,9 @@ const TITLE =
   "Gain par jour : 1 % de la production max de chaque colonie (colonies de la page Colonies, TDC × 48 d'après l'export public du jeu) ; une colonie qui " +
   "manque d'ouvrières rapporte moins, d'où « au moins ».\n" +
   "Coût : nourriture et matériaux additionnés, avec les niveaux requis de Communication avec les animaux et du " +
-  "Laboratoire, comptés en entier bien que le Laboratoire serve aussi aux autres recherches. Les ouvrières ne sont " +
-  "pas comptées dans le remboursement.";
+  "Laboratoire, comptés en entier bien que le Laboratoire serve aussi aux autres recherches.\n" +
+  "Convois : les ouvrières que coûte la Communication ne porteront plus rien ; elles sont retirées des ouvrières " +
+  "libres avant de compter ce que chaque envoi porte de plus.";
 
 /** Adds the line to `description`; returns it. */
 export function mountAphids(description: Element, advice: AphidsAdvice, where: AphidsRow): HTMLElement {

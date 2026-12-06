@@ -24,8 +24,15 @@ export interface StableGain {
   workersSaved: number;
   /** Workers free for convoys, null when unknown. */
   spare: number | null;
-  /** Resources the spare workers carry more on each trip, null when unknown. */
+  /** Workers the level and its requirements cost (Communication avec les animaux): they carry nothing any more. */
+  spent: number;
+  /**
+   * Resources a trip carries more once the level is reached, the spent workers taken off the spare ones; negative when
+   * they carried more than the level brings. Null when unknown.
+   */
   extraLoad: number | null;
+  /** Spare workers above which a trip carries more than before (spent × (20 + next level)); 0 when none are spent. */
+  breakEven: number;
 }
 
 /**
@@ -44,8 +51,16 @@ export function spareWorkers(
   return Math.max(0, atHome + away - huntingField);
 }
 
-/** What one more level brings, from `level` (those under way included), given the colonies' TDC and spare workers. */
-export function stableGain(level: number, colonyFields: readonly number[] | null, spare: number | null): StableGain {
+/**
+ * What one more level brings, from `level` (those under way included), given the colonies' TDC, the spare workers and
+ * the workers the level and its requirements cost.
+ */
+export function stableGain(
+  level: number,
+  colonyFields: readonly number[] | null,
+  spare: number | null,
+  spent = 0,
+): StableGain {
   const daily = (colonyFields ?? []).reduce(
     (sum, field) =>
       sum +
@@ -58,8 +73,15 @@ export function stableGain(level: number, colonyFields: readonly number[] | null
     daily,
     workersSaved: workersNeeded(CONVOY_SAMPLE, level) - workersNeeded(CONVOY_SAMPLE, level + 1),
     spare,
+    spent,
     extraLoad:
-      spare === null ? null : Math.floor(spare * (carriedPerWorker(level + 1) - carriedPerWorker(level)) + 1e-9),
+      spare === null
+        ? null
+        : Math.round(Math.max(0, spare - spent) * carriedPerWorker(level + 1) - spare * carriedPerWorker(level)),
+    // The trip carries as much when spare × 0.5 = spent × carried(level + 1), carried = 10 × (1 + 0.05 × level).
+    breakEven: Math.round(
+      (spent * carriedPerWorker(level + 1)) / (carriedPerWorker(level + 1) - carriedPerWorker(level)),
+    ),
   };
 }
 

@@ -33,7 +33,7 @@ describe("aphidsAdvice", () => {
     const advice = aphidsAdvice(readLevelRows([construction(), laboratory()]), [100_000, 50_000], null);
     expect(advice).toMatchObject({
       cost: { level: 6, total: 48_000 + 64_000 + 25_600 + 358_400, complete: true },
-      gain: { colonies: 2, daily: 72_000 },
+      gain: { colonies: 2, daily: 72_000, spent: 10_240 },
       unlockedBy: { name: "Communication avec les animaux", level: 8 },
     });
   });
@@ -54,19 +54,36 @@ if (!stable) throw new Error("fixture");
 const cost = costWithRequirements(stable, rows);
 const lead = "Niveau 6 (avec Communication avec les animaux 8 et Laboratoire 8) :";
 const text = (colonies: number[] | null, spare: number | null, where: "stable" | "research" = "stable") => {
-  const { lead, strong, detail } = aphidsText({ cost, gain: stableGain(5, colonies, spare), unlockedBy: null }, where);
+  const { lead, strong, detail } = aphidsText(
+    { cost, gain: stableGain(5, colonies, spare, cost.cost.workers), unlockedBy: null },
+    where,
+  );
   return { lead, strong: plain(strong), detail: plain(detail) };
 };
 
 describe("aphidsText", () => {
   it("says how soon the colonies and the convoys pay the level back", () => {
-    expect(text([100_000, 50_000], 9_000)).toEqual({
+    // 989 760 × 13 − 1 000 000 × 12.5: the 10 240 workers Communication costs carry nothing any more.
+    expect(text([100_000, 50_000], 1_000_000)).toEqual({
       lead,
-      strong: "remboursé en 7 jours au moins par vos colonies, ou en 111 envois de convoi",
+      strong: "remboursé en 7 jours au moins par vos colonies, ou en 2 envois de convoi",
       detail:
-        "+72 000 par jour sur vos 2 colonies · +4 500 par envoi avec vos 9 000 ouvrières libres · " +
+        "+72 000 par jour sur vos 2 colonies · " +
+        "+366 880 par envoi avec vos 1 000 000 ouvrières libres moins les 10 240 dépensées · " +
         "coût 496 000 ressources et 10 240 ouvrières",
     });
+  });
+
+  it("says the convoys never pay it back when the spent workers carried more", () => {
+    // 9 000 × 12.5 carried before, nothing after; worth it above 10 240 × 26.
+    expect(text([], 9_000)).toEqual({
+      lead,
+      strong: "jamais remboursé par vos convois : il faudrait plus de 266 240 ouvrières libres",
+      detail:
+        "sans colonie · −112 500 par envoi avec vos 9 000 ouvrières libres moins les 10 240 dépensées " +
+        "(rentable au-delà de 266 240) · coût 496 000 ressources et 10 240 ouvrières",
+    });
+    expect(text([100_000, 50_000], 9_000).strong).toBe("remboursé en 7 jours au moins par vos colonies");
   });
 
   it("speaks of one colony, and of more than a year", () => {
@@ -77,8 +94,8 @@ describe("aphidsText", () => {
   });
 
   it("only speaks of convoys without a colony", () => {
-    expect(text([], 9_000)).toMatchObject({
-      strong: "remboursé en 111 envois de convoi",
+    expect(text([], 1_000_000)).toMatchObject({
+      strong: "remboursé en 2 envois de convoi",
       detail: expect.stringMatching(/^sans colonie · /) as string,
     });
   });
@@ -96,7 +113,7 @@ describe("aphidsText", () => {
   it("speaks of both levels from the research", () => {
     expect(text([100_000, 50_000], 1_000_000, "research")).toMatchObject({
       lead: "Débloque Étable à pucerons 6 (avec Laboratoire 8) :",
-      strong: "remboursés ensemble en 7 jours au moins par vos colonies, ou en 1 envoi de convoi",
+      strong: "remboursés ensemble en 7 jours au moins par vos colonies, ou en 2 envois de convoi",
     });
   });
 });
@@ -105,10 +122,11 @@ describe("mountAphids", () => {
   it("adds the line in the row's description", () => {
     const description = construction().querySelector(".desciption_amelioration");
     if (!description) throw new Error("fixture");
-    mountAphids(description, { cost, gain: stableGain(5, [], 9_000), unlockedBy: null }, "stable");
+    mountAphids(description, { cost, gain: stableGain(5, [], 1_000_000, 10_240), unlockedBy: null }, "stable");
     expect(plain(description.querySelector(".optizzz-aphids")?.textContent)).toBe(
-      `Conseil ${lead} remboursé en 111 envois de convoi ` +
-        "sans colonie · +4 500 par envoi avec vos 9 000 ouvrières libres · coût 496 000 ressources et 10 240 ouvrières",
+      `Conseil ${lead} remboursé en 2 envois de convoi ` +
+        "sans colonie · +366 880 par envoi avec vos 1 000 000 ouvrières libres moins les 10 240 dépensées · " +
+        "coût 496 000 ressources et 10 240 ouvrières",
     );
   });
 });

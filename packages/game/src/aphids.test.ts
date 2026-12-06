@@ -24,7 +24,9 @@ describe("stableGain", () => {
       daily: 48_000 + 24_000,
       workersSaved: 3076,
       spare: null,
+      spent: 0,
       extraLoad: null,
+      breakEven: 0,
     });
   });
 
@@ -58,6 +60,24 @@ describe("spareWorkers", () => {
 describe("stableGain, convoys", () => {
   it("adds half a resource per spare worker on each trip: 5 % of 10", () => {
     expect(stableGain(5, [], 9_000)).toMatchObject({ spare: 9_000, extraLoad: 4_500 });
+  });
+
+  it("takes the workers Communication costs off the spare ones: they carry nothing any more", () => {
+    // Level 9 → 10, Communication 13 costs 327 680 workers: 2 100 000 × 14.5 before, 1 772 320 × 15 after.
+    expect(stableGain(9, [], 2_100_000, 327_680)).toMatchObject({
+      spent: 327_680,
+      extraLoad: 26_584_800 - 30_450_000,
+      breakEven: 327_680 * 30,
+    });
+  });
+
+  it("carries as much at the break-even: spent × (20 + next level) spare workers", () => {
+    // Level 4 → 5: 256 000 × 12 = 245 760 × 12.5.
+    expect(stableGain(4, [], 256_000, 10_240)).toMatchObject({ extraLoad: 0, breakEven: 256_000 });
+  });
+
+  it("never spends more workers than the spare ones", () => {
+    expect(stableGain(5, [], 9_000, 10_240).extraLoad).toBe(-9_000 * 12.5);
   });
 });
 
