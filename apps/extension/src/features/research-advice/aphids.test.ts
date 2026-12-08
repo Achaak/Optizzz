@@ -62,41 +62,32 @@ const text = (colonies: number[] | null, spare: number | null, where: "stable" |
 };
 
 describe("aphidsText", () => {
-  it("says how soon the colonies and the convoys pay the level back", () => {
-    // 989 760 × 13 − 1 000 000 × 12.5: the 10 240 workers Communication costs carry nothing any more.
+  it("says in how many trips the convoys pay back the workers spent, the Queen laying them again", () => {
+    // The 10 240 workers would have carried 12.5 each (128 000); 1 000 000 spare workers carry 0.5 more each trip.
     expect(text([100_000, 50_000], 1_000_000)).toEqual({
       lead,
-      strong: "remboursé en 7 jours au moins par vos colonies, ou en 2 envois de convoi",
+      strong: "remboursé en 7 jours au moins par vos colonies · ouvrières remboursées en 1 envoi de convoi",
       detail:
         "+72 000 par jour sur vos 2 colonies · " +
-        "+366 880 par envoi avec vos 1 000 000 ouvrières libres moins les 10 240 dépensées · " +
-        "coût 496 000 ressources et 10 240 ouvrières",
+        "+500 000 par envoi avec vos 1 000 000 ouvrières libres, les 10 240 dépensées une fois repondues " +
+        "(elles auraient porté 128 000 en un envoi) · coût 496 000 ressources et 10 240 ouvrières",
     });
   });
 
-  it("says the convoys never pay it back when the spent workers carried more", () => {
-    // 9 000 × 12.5 carried before, nothing after; worth it above 10 240 × 26.
-    expect(text([], 9_000)).toEqual({
-      lead,
-      strong: "jamais remboursé par vos convois : il faudrait plus de 266 240 ouvrières libres",
-      detail:
-        "sans colonie · −112 500 par envoi avec vos 9 000 ouvrières libres moins les 10 240 dépensées " +
-        "(rentable au-delà de 266 240) · coût 496 000 ressources et 10 240 ouvrières",
-    });
-    expect(text([100_000, 50_000], 9_000).strong).toBe("remboursé en 7 jours au moins par vos colonies");
+  it("takes more trips with fewer spare workers", () => {
+    // 128 000 ÷ 4 500.
+    expect(text([], 9_000).strong).toBe("ouvrières remboursées en 29 envois de convoi");
+  });
+
+  it("pays the resources back by convoys when no worker is spent", () => {
+    const { strong } = aphidsText({ cost, gain: stableGain(5, [], 9_000), unlockedBy: null }, "stable");
+    expect(plain(strong)).toBe("remboursé en 111 envois de convoi");
   });
 
   it("speaks of one colony, and of more than a year", () => {
     expect(text([100], null)).toMatchObject({
       strong: "remboursé en plus d'un an par vos colonies",
       detail: expect.stringContaining("+48 par jour sur votre colonie · ") as string,
-    });
-  });
-
-  it("only speaks of convoys without a colony", () => {
-    expect(text([], 1_000_000)).toMatchObject({
-      strong: "remboursé en 2 envois de convoi",
-      detail: expect.stringMatching(/^sans colonie · /) as string,
     });
   });
 
@@ -113,7 +104,7 @@ describe("aphidsText", () => {
   it("speaks of both levels from the research", () => {
     expect(text([100_000, 50_000], 1_000_000, "research")).toMatchObject({
       lead: "Débloque Étable à pucerons 6 (avec Laboratoire 8) :",
-      strong: "remboursés ensemble en 7 jours au moins par vos colonies, ou en 2 envois de convoi",
+      strong: "remboursés ensemble en 7 jours au moins par vos colonies · ouvrières remboursées en 1 envoi de convoi",
     });
   });
 });
@@ -124,9 +115,9 @@ describe("mountAphids", () => {
     if (!description) throw new Error("fixture");
     mountAphids(description, { cost, gain: stableGain(5, [], 1_000_000, 10_240), unlockedBy: null }, "stable");
     expect(plain(description.querySelector(".optizzz-aphids")?.textContent)).toBe(
-      `Conseil ${lead} remboursé en 2 envois de convoi ` +
-        "sans colonie · +366 880 par envoi avec vos 1 000 000 ouvrières libres moins les 10 240 dépensées · " +
-        "coût 496 000 ressources et 10 240 ouvrières",
+      `Conseil ${lead} ouvrières remboursées en 1 envoi de convoi ` +
+        "sans colonie · +500 000 par envoi avec vos 1 000 000 ouvrières libres, les 10 240 dépensées une fois " +
+        "repondues (elles auraient porté 128 000 en un envoi) · coût 496 000 ressources et 10 240 ouvrières",
     );
   });
 });

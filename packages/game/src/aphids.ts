@@ -24,15 +24,15 @@ export interface StableGain {
   workersSaved: number;
   /** Workers free for convoys, null when unknown. */
   spare: number | null;
-  /** Workers the level and its requirements cost (Communication avec les animaux): they carry nothing any more. */
-  spent: number;
   /**
-   * Resources a trip carries more once the level is reached, the spent workers taken off the spare ones; negative when
-   * they carried more than the level brings. Null when unknown.
+   * Workers the level and its requirements cost (Communication avec les animaux). The Queen lays them again: they are
+   * an investment, not a loss.
    */
+  spent: number;
+  /** Resources a trip carries more once the level is reached, every spare worker carrying 5 % of 10 more; null when unknown. */
   extraLoad: number | null;
-  /** Spare workers above which a trip carries more than before (spent × (20 + next level)); 0 when none are spent. */
-  breakEven: number;
+  /** What the spent workers would have carried on one trip at the current level: what the convoys pay back. */
+  spentLoad: number;
 }
 
 /**
@@ -75,13 +75,8 @@ export function stableGain(
     spare,
     spent,
     extraLoad:
-      spare === null
-        ? null
-        : Math.round(Math.max(0, spare - spent) * carriedPerWorker(level + 1) - spare * carriedPerWorker(level)),
-    // The trip carries as much when spare × 0.5 = spent × carried(level + 1), carried = 10 × (1 + 0.05 × level).
-    breakEven: Math.round(
-      (spent * carriedPerWorker(level + 1)) / (carriedPerWorker(level + 1) - carriedPerWorker(level)),
-    ),
+      spare === null ? null : Math.floor(spare * (carriedPerWorker(level + 1) - carriedPerWorker(level)) + 1e-9),
+    spentLoad: Math.round(spent * carriedPerWorker(level)),
   };
 }
 

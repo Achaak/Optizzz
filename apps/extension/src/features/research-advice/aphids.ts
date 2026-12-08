@@ -63,15 +63,29 @@ export function aphidsText({ cost, gain }: AphidsAdvice, where: AphidsRow) {
   const including = shown.length ? ` (avec ${list(shown.map(level))})` : "";
   const atLeast = cost.complete ? "" : " au moins";
   const days = payback(cost.total, gain.daily);
-  const trips = gain.extraLoad === null ? null : payback(cost.total, gain.extraLoad);
-  /** The spent workers carried more than the level brings: the convoys never pay it back. */
-  const convoysLose = gain.spare !== null && gain.spare > 0 && gain.extraLoad !== null && gain.extraLoad <= 0;
-  const ways = [
-    ...(days === null
-      ? []
-      : [days > YEAR ? "en plus d'un an par vos colonies" : `en ${count(days, "jour")} au moins par vos colonies`]),
-    ...(trips === null ? [] : [`en ${count(trips, "envoi")} de convoi${atLeast}`]),
-  ];
+  // With workers to spend, the convoys pay them back (the Queen lays them again): what they would have carried on one
+  // trip, against what every spare worker carries more. Without, the convoys pay the resources back.
+  const spends = gain.spent > 0;
+  const trips = gain.extraLoad === null ? null : payback(spends ? gain.spentLoad : cost.total, gain.extraLoad);
+  const byColonies =
+    days === null
+      ? null
+      : days > YEAR
+        ? "en plus d'un an par vos colonies"
+        : `en ${count(days, "jour")} au moins par vos colonies`;
+  const paidBack = where === "stable" ? "remboursé" : "remboursés ensemble";
+  const answers = spends
+    ? [
+        ...(byColonies === null ? [] : [`${paidBack} ${byColonies}`]),
+        ...(trips === null ? [] : [`ouvrières remboursées en ${count(trips, "envoi")} de convoi`]),
+      ]
+    : (() => {
+        const ways = [
+          ...(byColonies === null ? [] : [byColonies]),
+          ...(trips === null ? [] : [`en ${count(trips, "envoi")} de convoi${atLeast}`]),
+        ];
+        return ways.length ? [`${paidBack} ${ways.join(", ou ")}`] : [];
+      })();
   const colonies =
     gain.colonies === null
       ? "colonies inconnues"
@@ -83,10 +97,11 @@ export function aphidsText({ cost, gain }: AphidsAdvice, where: AphidsRow) {
       ? `${formatNumber(gain.workersSaved)} ouvrières de moins par million envoyé`
       : gain.spare === 0
         ? "aucune ouvrière libre pour les convois"
-        : `${gain.extraLoad > 0 ? "+" : "−"}${formatNumber(Math.abs(gain.extraLoad))} par envoi avec vos ` +
-          `${formatNumber(gain.spare)} ouvrières libres` +
-          (gain.spent > 0 ? ` moins les ${formatNumber(gain.spent)} dépensées` : "") +
-          (convoysLose ? ` (rentable au-delà de ${formatNumber(gain.breakEven)})` : "");
+        : `+${formatNumber(gain.extraLoad)} par envoi avec vos ${formatNumber(gain.spare)} ouvrières libres` +
+          (spends
+            ? `, les ${formatNumber(gain.spent)} dépensées une fois repondues (elles auraient porté ` +
+              `${formatNumber(gain.spentLoad)} en un envoi)`
+            : "");
   const paid = `${formatNumber(cost.total)}${atLeast} ressources${
     cost.cost.workers > 0 ? ` et ${formatNumber(cost.cost.workers)} ouvrières` : ""
   }`;
@@ -95,12 +110,7 @@ export function aphidsText({ cost, gain }: AphidsAdvice, where: AphidsRow) {
       where === "stable"
         ? `Niveau ${String(cost.level)}${including} :`
         : `Débloque ${STABLE} ${String(cost.level)}${including} :`,
-    strong: ways.length
-      ? `${where === "stable" ? "remboursé" : "remboursés ensemble"} ${ways.join(", ou ")}`
-      : convoysLose
-        ? `${where === "stable" ? "jamais remboursé" : "jamais remboursés"} par vos convois : il faudrait plus de ` +
-          `${formatNumber(gain.breakEven)} ouvrières libres`
-        : "ne rapporte qu'au pillage",
+    strong: answers.length ? answers.join(" · ") : "ne rapporte qu'au pillage",
     detail: `${colonies} · ${convoys} · coût ${paid}`,
   };
 }
@@ -114,8 +124,10 @@ const TITLE =
   "manque d'ouvrières rapporte moins, d'où « au moins ».\n" +
   "Coût : nourriture et matériaux additionnés, avec les niveaux requis de Communication avec les animaux et du " +
   "Laboratoire, comptés en entier bien que le Laboratoire serve aussi aux autres recherches.\n" +
-  "Convois : les ouvrières que coûte la Communication ne porteront plus rien ; elles sont retirées des ouvrières " +
-  "libres avant de compter ce que chaque envoi porte de plus.";
+  "Convois : les ouvrières que coûte la Communication sont un investissement, la Reine les repond. Elles " +
+  "n'auront pas porté leur charge d'un envoi ; ensuite, chaque ouvrière libre porte 0,5 de plus à chaque envoi. " +
+  "« Ouvrières remboursées en N envois » : N envois de ce surplus rattrapent ce qu'elles auraient porté (nourriture " +
+  "et matériaux non comptés). Les envois faits avant de les avoir repondues repoussent d'autant le remboursement.";
 
 /** Adds the line to `description`; returns it. */
 export function mountAphids(description: Element, advice: AphidsAdvice, where: AphidsRow): HTMLElement {
