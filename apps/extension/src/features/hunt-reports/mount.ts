@@ -164,6 +164,17 @@ export function mountHuntReport(
     olderLink()?.click(),
   );
   tools.append(olderButton);
+  // The title counts more fights than the game shows: load them, or the totals are only those of the last ten.
+  // One click per batch: the next one waits for the fights the previous one brought.
+  let requestedAt = -1;
+  const loadOlder = () => {
+    const shown = conversation.querySelectorAll('tr[id^="message_"]').length;
+    if (expeditions === null || shown >= expeditions || shown === requestedAt) return;
+    const link = olderLink();
+    if (!link) return;
+    requestedAt = shown;
+    link.click();
+  };
   // The game's own controls (« Corbeille ») sit in the table folded away: they stay at hand in the toolbar.
   for (const control of gameTable?.querySelectorAll<HTMLElement>(
     "a, button, input[type=button], input[type=submit], img",
@@ -265,6 +276,7 @@ export function mountHuntReport(
       }),
     );
     olderButton.hidden = !olderLink();
+    loadOlder();
   };
   update();
   return { update, messageCount: () => conversation.querySelectorAll('tr[id^="message_"]').length };

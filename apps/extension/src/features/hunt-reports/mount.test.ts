@@ -125,9 +125,36 @@ describe("mountHuntReport", () => {
 
     const older = conversation.querySelector('tr[id^="message_"]')?.cloneNode(true) as HTMLElement;
     older.id = "message_10";
-    conversation.querySelector("tbody")?.prepend(older);
+    conversation.querySelector(":scope > td > table > tbody")?.prepend(older);
     report.update();
     expect(cells(doc, "tbody tr")).toHaveLength(3);
+  });
+
+  it("loads the older fights on its own while the title counts more, once per batch", () => {
+    const { conversation } = setup();
+    const clicked = vi.fn();
+    conversation.querySelector("a")?.addEventListener("click", clicked);
+    const report = mountHuntReport(conversation, levels, vi.fn(), 13);
+    expect(clicked).toHaveBeenCalledOnce();
+
+    // Nothing new yet: no second request for the same batch.
+    report.update();
+    expect(clicked).toHaveBeenCalledOnce();
+
+    const older = conversation.querySelector('tr[id^="message_"]')?.cloneNode(true) as HTMLElement;
+    older.id = "message_10";
+    conversation.querySelector(":scope > td > table > tbody")?.prepend(older);
+    report.update();
+    expect(clicked).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks for nothing when every fight of the title is shown", () => {
+    const { conversation } = setup();
+    const clicked = vi.fn();
+    conversation.querySelector("a")?.addEventListener("click", clicked);
+    mountHuntReport(conversation, levels, vi.fn(), 2);
+    mountHuntReport(setup().conversation, levels, vi.fn());
+    expect(clicked).not.toHaveBeenCalled();
   });
 
   it("tells how many fights the conversation has when only some are shown", () => {
