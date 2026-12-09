@@ -250,7 +250,7 @@ export function mountSimulator(doc: Document, state: ColonyState, assignable: nu
   };
 
   const count = (value: string) => Math.max(0, parseGameInteger(value));
-  // Food takes idle workers first, then materials; the slider moves workers between the two.
+  // Food takes idle workers first, then materials; the slider splits the whole field, idle workers included.
   food.addEventListener("input", () => {
     const value = Math.min(working, count(food.value));
     show(value, Math.min(materialWorkers, working - value));
@@ -268,8 +268,8 @@ export function mountSimulator(doc: Document, state: ColonyState, assignable: nu
     });
   }
   split.addEventListener("input", () => {
-    const value = count(split.value);
-    show(value, Math.max(0, foodWorkers + materialWorkers - value));
+    const value = Math.min(working, count(split.value));
+    show(value, working - value);
   });
 
   presetButton("current")?.addEventListener("click", () => {

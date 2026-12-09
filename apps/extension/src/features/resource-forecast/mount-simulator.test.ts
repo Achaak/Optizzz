@@ -106,6 +106,16 @@ describe("mountSimulator", () => {
     expect(idle()).toBe("");
   });
 
+  it("splits the whole field with the slider, idle workers included", () => {
+    const { field, value, idle } = setup(state, 400);
+    type(field("optizzz-split"), "20");
+    expect(value("optizzz-food")).toBe("20");
+    expect(value("optizzz-materials")).toBe("380");
+    expect(idle()).toBe("");
+    type(field("optizzz-split"), "0");
+    expect(value("optizzz-materials")).toBe("400");
+  });
+
   it("finds the balance point and says when it is the one shown", () => {
     const { value, button } = setup();
     button("Juste assez de nourriture")?.click();
