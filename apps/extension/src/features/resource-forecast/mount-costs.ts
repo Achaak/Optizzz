@@ -31,9 +31,15 @@ export function renderCostForecasts(
     if (locked || !description) continue;
     const forecast = forecasts.get(description) ?? forecastFor(state, cost, queue, readAt);
     forecasts.set(description, forecast);
-    // With Compte+, the game shows the time left before paying (clock icon): only the hour is added.
-    const gameShowsDelay = description.closest("tr")?.querySelector('.cout_amelioration img[src$="horloge.png"]');
-    const parts = [describe(forecast, now, !!gameShowsDelay), describeMissing(state, cost, forecast)].filter(Boolean);
+    // With Compte+, the game shows the time left before paying (clock icon): only the hour is added. That clock
+    // forgets the colony's pillage (seen on S5, 2026-12-16): a colony gets its own time left, and why it differs.
+    const gameShowsDelay = !!description.closest("tr")?.querySelector('.cout_amelioration img[src$="horloge.png"]');
+    const pillaged = gameShowsDelay && state.taxRate > 0 && forecast.affordability.kind === "at";
+    const parts = [
+      describe(forecast, now, gameShowsDelay && !pillaged),
+      pillaged && `pillage de ${String(Math.round(state.taxRate * 100))} % compté`,
+      describeMissing(state, cost, forecast),
+    ].filter(Boolean);
     if (!parts[0]) continue;
 
     const line = doc.createElement("div");

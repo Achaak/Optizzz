@@ -47,6 +47,15 @@ describe("renderCostForecasts", () => {
     });
   });
 
+  it("gives a colony its own time left, as the game's clock forgets the pillage", () => {
+    const doc = parse(constructionCostsHtml);
+    renderCostForecasts(doc, { ...state, taxRate: 0.3 }, null, now);
+    // 23 400 missing, 2 800 per harvest once pillaged: 9 harvests, where the game's clock counts 6.
+    expect(forecasts(doc)["Entrepôt de Matériaux"]).toBe(
+      "Disponible dans 4 h 16 (aujourd'hui 16 h 16) · pillage de 30 % compté · manque 23 400 matériaux",
+    );
+  });
+
   it("waits for the queue when it is full, even for an affordable building", () => {
     const queue: WorkQueue = {
       kind: "construction",

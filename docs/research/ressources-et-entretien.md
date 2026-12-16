@@ -42,6 +42,8 @@ Tutoriel attaque et défense : chaque jour, une unité consomme une part de son 
   - matériaux : floor(taux × récolte matériaux / 100) ;
   - la consommation de l'armée n'entre pas dans l'assiette.
 - Net par jour : nourriture = récolte + champignonnière − taxe − armée ; matériaux = récolte − taxe. Aucun net n'est affiché par le jeu.
+- Relevé le 2026-12-16 sur S5 (colonisé à 30 %, Compte+) : la taxe est prise **à chaque paquet**. 8 794 681 ouvrières aux matériaux → +6 156 276,7 matériaux au paquet (70 %, d'où les décimales de `#nb_materiaux`) ; nourriture +468 320 sur 30 min = 70 % × (500 000 + champignonnière / 48) − armée / 48.
+- La ligne Compte+ « Temps pour récolter les matériaux manquants » (`construction.php`) **ignore la taxe** : elle compte les paquets entiers (Laboratoire : 38 343 524 manquants / 8 794 681 → 5 paquets, « 2h 16m », quand il en faut 7).
 - Côté colonisateur : non relevé (aucune colonie sur les comptes vus).
 
 ## Durées des niveaux
@@ -50,6 +52,5 @@ Chaque niveau dure × 1,6 (construction) ou × 1,7 (recherche) de plus que le pr
 
 ## À vérifier
 
-- Taxe : la récolte est-elle taxée paquet par paquet (le forum le dit) ou en continu ?
 - Nombre de places de la file d'attente Compte+.
 - Page de confirmation de l'annulation d'un chantier.

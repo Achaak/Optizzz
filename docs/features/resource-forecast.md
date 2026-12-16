@@ -20,7 +20,7 @@ Savoir quand on pourra payer un bâtiment ou une recherche, quand on tombera en 
 ## 1. Délais sur Construction et Laboratoire
 
 - Une ligne sous la description de chaque élément pas encore payable (la colonne des coûts est trop étroite), en texte normal : « ⏳ Disponible dans 3 h 12 (aujourd'hui 18 h 40) · manque 12 400 matériaux ».
-- Avec Compte+, le jeu affiche déjà le temps avant de pouvoir payer (icône horloge, `horloge.png`, dans le tableau des coûts) : notre ligne ne donne alors que l'heure et ce qui manque, « ⏳ Disponible aujourd'hui 18 h 40 · manque 12 400 matériaux », sans deuxième décompte arrondi autrement.
+- Avec Compte+, le jeu affiche déjà le temps avant de pouvoir payer (icône horloge, `horloge.png`, dans le tableau des coûts) : notre ligne ne donne alors que l'heure et ce qui manque, « ⏳ Disponible aujourd'hui 18 h 40 · manque 12 400 matériaux », sans deuxième décompte arrondi autrement. Sauf pour une colonie : l'horloge du jeu oublie le pillage, la ligne donne alors sa propre durée et le dit, « ⏳ Disponible dans 3 h 15 (aujourd'hui 18 h 23) · pillage de 30 % compté · manque 38 343 524 matériaux ».
 - Cas particuliers :
   - ouvrières manquantes (recherches) : « Il manque N ouvrières », sans délai ;
   - coût au-delà de la capacité : « Entrepôt trop petit (capacité X) » ;
@@ -87,4 +87,4 @@ Tests vitest aux interfaces : `pages` (fixtures), `forecast`, `income` (fetch si
 
 ## À vérifier
 
-Récolte taxée paquet par paquet ou en continu ; nombre de places de la file Compte+.
+Nombre de places de la file Compte+.
