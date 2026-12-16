@@ -44,9 +44,35 @@ describe("mountWorkQueue", () => {
   it("shows a running research's progress, with no footer while a slot is free", () => {
     const { table } = mountWorkQueue(parse(laboratoryOneHtml), now);
     expect(rowsOf(table)).toEqual([
-      ["Architecture 0 → 1", "en cours", "6 %", "4 min", "aujourd'hui 12 h 53", "Annuler"],
+      ["Architecture 0 → 1", "en cours", "6 %", "3 min 09 s", "aujourd'hui 12 h 53", "Annuler"],
     ]);
     expect(table.querySelector("tfoot")?.textContent.trim()).toBe("");
+  });
+
+  it("counts down to the second and moves the bar in place, keeping the same rows", () => {
+    const { table, update } = mountWorkQueue(parse(laboratoryOneHtml), now);
+    const row = table.querySelector("tbody tr");
+    const bar = table.querySelector<HTMLElement>(".optizzz-work-queue-bar");
+    const before = bar?.style.getPropertyValue("--progress");
+    update(new Date(now.getTime() + 1_000));
+    expect(table.querySelector("tbody tr")).toBe(row);
+    expect(rowsOf(table)[0]?.[3]).toBe("3 min 08 s");
+    expect(bar?.style.getPropertyValue("--progress")).not.toBe(before);
+    expect(bar?.getAttribute("aria-valuenow")).toBe("6");
+    update(new Date(now.getTime() + 200_000));
+    expect(rowsOf(table)[0]?.slice(1, 4)).toEqual(["terminé", "100 %", "0 s"]);
+  });
+
+  it("asks for a reload a moment after an item still running at load has ended", () => {
+    // Architecture ends 189 s after `now`.
+    const { ended } = mountWorkQueue(parse(laboratoryOneHtml), now);
+    expect(ended(new Date(now.getTime() + 189_000))).toBe(false);
+    expect(ended(new Date(now.getTime() + 191_000))).toBe(true);
+  });
+
+  it("never asks for a reload with nothing in progress", () => {
+    const { ended } = mountWorkQueue(parse(constructionIdleHtml), now);
+    expect(ended(new Date(now.getTime() + 3_600_000))).toBe(false);
   });
 
   it("says when nothing is in progress", () => {

@@ -1,7 +1,9 @@
 import type { Feature } from "../feature";
+import { safeUrl } from "../safe-reload/safe-url";
 import { mountWorkQueue } from "./mount";
 
-const REFRESH_MS = 15_000;
+/** Every second: the countdown shows the seconds under an hour, and the bar moves with it. */
+const REFRESH_MS = 1_000;
 
 // Close to the game's own tables: thin dark borders, bold headers, inherited font and colours.
 const STYLE = `
@@ -9,11 +11,13 @@ const STYLE = `
 .optizzz-work-queue tfoot td { border: none; padding-top: var(--optizzz-space-3); font-weight: normal; font-size: var(--optizzz-font-size-small); color: var(--optizzz-text-muted); }
 .optizzz-work-queue tfoot td:empty { display: none; }
 .optizzz-work-queue td:nth-child(3) { white-space: nowrap; }
+.optizzz-work-queue-remaining { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .optizzz-work-queue-bar {
   display: inline-block; vertical-align: middle; width: 80px; height: var(--optizzz-space-4); margin-right: var(--optizzz-space-3);
   border: 1px solid var(--optizzz-table-border); border-radius: var(--optizzz-radius-pill);
   background: linear-gradient(to right, var(--optizzz-action) var(--progress, 0%), transparent 0);
 }
+.optizzz-work-queue td:nth-child(3) { font-variant-numeric: tabular-nums; }
 /* Phone: « Fin » says when, the remaining time goes, so that « Annuler » stays on screen. */
 @media screen and (max-width: 41em) {
   .optizzz-work-queue th:nth-child(4), .optizzz-work-queue td:nth-child(4) { display: none; }
@@ -32,9 +36,15 @@ export const workQueue: Feature = {
     style.textContent = STYLE;
     document.head.append(style);
 
-    const { update } = mountWorkQueue(document, new Date());
+    const { update, ended } = mountWorkQueue(document, new Date());
+    let reloading = false;
     ctx.setInterval(() => {
-      update(new Date());
+      const now = new Date();
+      update(now);
+      if (reloading || !ended(now)) return;
+      // A plain visit, without the action token: reloading cannot replay a construction or a cancellation.
+      reloading = true;
+      location.replace(safeUrl(new URL(location.href)));
     }, REFRESH_MS);
   },
 };

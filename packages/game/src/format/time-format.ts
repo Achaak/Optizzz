@@ -17,6 +17,15 @@ export function formatDuration(ms: number): string {
   return `${String(Math.floor(hours / 24))} j ${String(hours % 24)} h`;
 }
 
+/** A live countdown: to the second under an hour (« 47 min 05 s », « 12 s »), else as {@link formatDuration}. */
+export function formatCountdown(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  if (seconds >= 3_600) return formatDuration(ms);
+  const minutes = Math.floor(seconds / 60);
+  if (minutes === 0) return `${String(seconds)} s`;
+  return `${String(minutes)} min ${String(seconds % 60).padStart(2, "0")} s`;
+}
+
 /** A time left as the game writes it: « 1J 2H 3m 4s », « 47m 21s ». */
 export function formatGameDuration(ms: number): string {
   let seconds = Math.max(0, Math.round(ms / 1000));

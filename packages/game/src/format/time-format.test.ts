@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatDateTime,
+  formatCountdown,
   formatDuration,
   formatEndTime,
   formatEndTimeShort,
@@ -37,6 +38,23 @@ describe("formatDuration", () => {
     expect(formatDuration(30 * DAY)).toBe("30 j 0 h");
     expect(formatDuration(30 * DAY + 1 * HOUR)).toBe("plus de 30 j");
     expect(formatDuration(400 * DAY)).toBe("plus de 30 j");
+  });
+});
+
+describe("formatCountdown", () => {
+  it("counts the seconds under an hour, rounded up", () => {
+    expect(formatCountdown(47 * MINUTE + 5 * SECOND)).toBe("47 min 05 s");
+    expect(formatCountdown(4 * MINUTE + 200)).toBe("4 min 01 s");
+    expect(formatCountdown(59 * MINUTE + 59 * SECOND)).toBe("59 min 59 s");
+    expect(formatCountdown(12 * SECOND)).toBe("12 s");
+    expect(formatCountdown(0)).toBe("0 s");
+    expect(formatCountdown(-5 * SECOND)).toBe("0 s");
+  });
+
+  it("falls back to hours and days beyond an hour", () => {
+    expect(formatCountdown(1 * HOUR)).toBe("1 h 00");
+    expect(formatCountdown(3 * HOUR + 12 * MINUTE)).toBe("3 h 12");
+    expect(formatCountdown(2 * DAY + 4 * HOUR)).toBe("2 j 4 h");
   });
 });
 
