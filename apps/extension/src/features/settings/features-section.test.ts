@@ -74,6 +74,7 @@ describe("buildFeaturesSection", () => {
       "alliance-map",
       "server-map",
       "server-map.button",
+      "server-map.community",
       "server-map.profile",
       "server-map.alliance",
       "server-map.site",

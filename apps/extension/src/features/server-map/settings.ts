@@ -1,7 +1,8 @@
 import { storage } from "wxt/utils/storage";
+import type { Reach } from "@optizzz/map/reach";
 import type { Chip } from "@optizzz/map/selection";
 
-/** What the map shows besides the chosen players (« Afficher : »). */
+/** What the map shows besides the chosen players (« Affichage »). */
 export interface MapDisplay {
   /** My marker drawn on the map. */
   showMe: boolean;
@@ -11,9 +12,20 @@ export interface MapDisplay {
   allNames: boolean;
   /** The banned players, searched, chosen and drawn with a cross. */
   banned: boolean;
+  /** Only the players within my reach, or those I am within reach of. */
+  reach: Reach;
+  /** The table of the chosen players, under the map, is open. */
+  tableOpen: boolean;
 }
 
-export const DEFAULT_DISPLAY: MapDisplay = { showMe: true, others: true, allNames: false, banned: false };
+export const DEFAULT_DISPLAY: MapDisplay = {
+  showMe: true,
+  others: true,
+  allNames: false,
+  banned: false,
+  reach: "all",
+  tableOpen: false,
+};
 
 /** What the server map remembers per server. */
 export interface ServerMapSettings extends MapDisplay {

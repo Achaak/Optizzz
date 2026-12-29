@@ -3,7 +3,7 @@ import type { Player } from "@optizzz/game/exports";
 import type { Level } from "@optizzz/game/travel";
 import { distance, travelTime } from "@optizzz/game/travel";
 import { escapeHtml } from "@optizzz/game/format/escape-html";
-import { fittedGrid, MAP_ZOOM, mapAxis, ticksFor, type MapWindow } from "./axes";
+import { FILLED_GRID, MAP_ZOOM, mapAxis, ticksFor, type MapWindow } from "./axes";
 import { measureName, NAME_HEIGHT, placeLabels, plotProjection, spotLabel, type LabelSpot } from "./labels";
 import { formatAmount, formatDecimal } from "@optizzz/game/format/number-format";
 import { formatDuration } from "@optizzz/game/format/time-format";
@@ -31,8 +31,12 @@ export interface ServerMapInput {
   others?: boolean;
   /** Player hovered in the table. */
   focusedId: number | null;
-  /** The whole server (`fittedBounds`): the plot takes its shape. */
+  /** Every player of the server, to name who colonized one when `players` leaves some out; `players` by default. */
+  everyone?: readonly Player[];
+  /** What the plot holds (`filledAxes`): the whole server, and empty squares where the plot is wider. */
   axes: MapWindow;
+  /** The server itself (`fittedBounds`): no coordinate is written past it; `axes` by default. */
+  server?: MapWindow;
   /** The part of the map shown, where names are placed so as not to overlap; the whole server by default. */
   view?: MapWindow;
   size: { width: number; height: number };
@@ -89,7 +93,7 @@ export function buildServerMapOption(input: ServerMapInput): EChartsCoreOption {
   const { players, highlighted, me, reference, focusedId, axes, size } = input;
   const allNames = input.allNames === true;
   const pseudos = allNames || input.pseudos;
-  const byId = new Map(players.map((player) => [player.id, player]));
+  const byId = new Map((input.everyone ?? players).map((player) => [player.id, player]));
   const chosen = [...highlighted].filter(([player]) => player.id !== me?.id);
 
   const setApart = (player: Player) =>
@@ -97,7 +101,8 @@ export function buildServerMapOption(input: ServerMapInput): EChartsCoreOption {
 
   // Names, best spots first: me, the reference and the hovered player, lone players, then alliance members.
   const view = input.view ?? axes;
-  const grid = fittedGrid(size.width, size.height, axes);
+  const grid = FILLED_GRID;
+  const server = input.server ?? axes;
   const { area, toPixel } = plotProjection(view, grid, size);
   const inView = (player: Player) =>
     player.x >= view.x[0] && player.x <= view.x[1] && player.y >= view.y[0] && player.y <= view.y[1];
@@ -151,8 +156,8 @@ export function buildServerMapOption(input: ServerMapInput): EChartsCoreOption {
   return {
     animation: false,
     grid,
-    xAxis: mapAxis(axes.x, undefined, ticksFor(area.right - area.left)),
-    yAxis: mapAxis(axes.y, undefined, ticksFor(area.bottom - area.top)),
+    xAxis: mapAxis(axes.x, undefined, ticksFor(area.right - area.left), server.x[1]),
+    yAxis: mapAxis(axes.y, undefined, ticksFor(area.bottom - area.top), server.y[1]),
     dataZoom: MAP_ZOOM,
     tooltip: {
       confine: true,

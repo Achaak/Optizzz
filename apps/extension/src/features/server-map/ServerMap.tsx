@@ -7,10 +7,11 @@ import { loadStoredLevels } from "@/data/levels";
 import { levelOf, type KnownLevels } from "@/features/alliance-map/neighbor-table";
 import { readSettings as readAllianceMapSettings, type Settings } from "@/features/alliance-map/settings";
 import { enteredAtOf, useSharedAttackSpeeds } from "@/features/alliance-map/shared-levels";
-import { diplomaticCamps } from "@optizzz/game/diplomacy";
 import { CHART_COLORS } from "@/theme";
 import { formatExportVersion } from "@/utils/export-date";
+import type { AllianceGroupKind } from "@optizzz/map/alliance-groups";
 import { fittedBounds } from "@optizzz/map/axes";
+import { withinReach } from "@optizzz/map/reach";
 import { ChipBar } from "./ChipBar";
 import { PlayerTable } from "./PlayerTable";
 import { ServerMapChart } from "./ServerMapChart";
@@ -90,6 +91,17 @@ function usePositions(origin: string, siteAllowed: boolean) {
   return { players, alliances, fromSite, error };
 }
 
+const PALETTES: Record<AllianceGroupKind, readonly string[]> = {
+  mine: [CHART_COLORS.member],
+  pacts: CHART_COLORS.allies,
+  wars: CHART_COLORS.enemies,
+  others: CHART_COLORS.chips,
+};
+
+/** What a player or another alliance is coloured with: not my alliance's own colour, kept for it. */
+const paletteFor = (group: AllianceGroupKind, myTag: string | null) =>
+  group === "others" && myTag ? PALETTES.others.filter((color) => color !== CHART_COLORS.member) : PALETTES[group];
+
 export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Props) {
   const host = new URL(origin).host;
   const { players: playersExport, alliances: alliancesExport, fromSite, error } = usePositions(origin, siteAllowed);
@@ -114,34 +126,45 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
   const allPlayers = useMemo(() => playersExport?.players ?? [], [playersExport]);
   const players = useMemo(() => shownPlayers(allPlayers, display.banned), [allPlayers, display.banned]);
   // On every player: showing the banned does not move the map.
-  const axes = useMemo(() => fittedBounds(allPlayers.length > 0 ? allPlayers : [{ x: 0, y: 0 }]), [allPlayers]);
+  const bounds = useMemo(() => fittedBounds(allPlayers.length > 0 ? allPlayers : [{ x: 0, y: 0 }]), [allPlayers]);
   const me = useMemo(() => players.find((player) => player.pseudo === pseudo) ?? null, [players, pseudo]);
   const myTag = me?.alliance ?? null;
+  /** The players drawn and listed: those within the reach asked. */
+  const reached = useMemo(
+    () => (me ? players.filter((player) => withinReach(player.field, me.field, display.reach)) : players),
+    [players, me, display.reach],
+  );
 
   // The chips at opening, once the export says who I am and where my alliance is; then saved at each change.
   const ready = playersExport !== null && pseudo !== undefined;
   /** The players of `chips`, and me when my marker is shown, framed. */
   const frame = useCallback(
-    (chips: readonly Chip[], withMe: boolean, among: readonly Player[] = players) => {
+    (chips: readonly Chip[], withMe: boolean, among: readonly Player[] = reached) => {
       const points = [...highlightedPlayers(chips, among).keys()];
-      setZoom(frameRequest(withMe && me && !points.includes(me) ? [me, ...points] : points, axes, Date.now()));
+      setZoom(frameRequest(withMe && me && !points.includes(me) ? [me, ...points] : points, Date.now()));
     },
-    [players, me, axes],
+    [reached, me],
   );
   const opened = useRef(false);
   useEffect(() => {
     if (!ready || opened.current) return;
     opened.current = true;
-    void readServerMapSettings(host).then((settings) => {
+    void readServerMapSettings(host).then(({ chips: stored, ...settings }) => {
       const mine = myTag ? { tag: myTag, color: CHART_COLORS.member } : null;
-      const chips = initialChips(settings.chips, mine, target, CHART_COLORS.chips);
+      const chips = initialChips(stored, mine, target, CHART_COLORS.chips);
       setStoredChips(chips);
       // A banned player or an alliance banned whole (« Voir sur la carte » from its page): the banned are shown.
       const banned = settings.banned || needsBanned(chips, allPlayers);
-      setDisplay({ showMe: settings.showMe, others: settings.others, allNames: settings.allNames, banned });
-      frame(chips, settings.showMe, shownPlayers(allPlayers, banned));
+      // Opened on someone (« Voir sur la carte »): shown even out of reach.
+      const reach = target ? "all" : settings.reach;
+      setDisplay({ ...settings, banned, reach });
+      frame(
+        chips,
+        settings.showMe,
+        shownPlayers(allPlayers, banned).filter((player) => !me || withinReach(player.field, me.field, reach)),
+      );
     });
-  }, [host, ready, myTag, target, frame, allPlayers]);
+  }, [host, ready, me, myTag, target, frame, allPlayers]);
   useEffect(() => {
     if (!storedChips) return;
     writeServerMapSettings(host, { chips: storedChips, ...display }).catch((error: unknown) => {
@@ -150,10 +173,10 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
   }, [host, storedChips, display]);
 
   const chips = useMemo(() => storedChips ?? [], [storedChips]);
-  const highlighted = useMemo(() => highlightedPlayers(chips, players), [chips, players]);
-  const camps = useMemo(
-    () => (myTag && alliancesExport ? diplomaticCamps(myTag, alliancesExport.alliances) : null),
-    [myTag, alliancesExport],
+  const highlighted = useMemo(() => highlightedPlayers(chips, reached), [chips, reached]);
+  const outOfReach = useMemo(
+    () => (reached === players ? 0 : highlightedPlayers(chips, players).size - highlighted.size),
+    [chips, players, reached, highlighted],
   );
 
   const members = useMemo(() => players.filter((player) => myTag && player.alliance === myTag), [players, myTag]);
@@ -211,16 +234,19 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
         players={players}
         alliances={alliancesExport?.alliances ?? []}
         chips={chips}
-        camps={camps}
-        onAdd={(target) => setChips(addChip(chips, target, CHART_COLORS.chips), { reframe: true })}
-        onAddCamp={(camp) => {
-          const palette = camp === "pacts" ? CHART_COLORS.allies : CHART_COLORS.enemies;
+        myTag={myTag}
+        onAdd={(target) => setChips(addChip(chips, target, paletteFor("others", myTag)), { reframe: true })}
+        onToggle={(targets, shown, group) => {
+          if (!shown) {
+            setChips(chips.filter((chip) => !targets.some((target) => sameTarget(chip, target))));
+            return;
+          }
           // One hue family per camp: each alliance takes the next colour of its camp.
-          const tags = camps?.[camp] ?? [];
-          setChips(
-            tags.reduce<Chip[]>((next, tag) => addChip(next, { kind: "alliance", tag }, palette), chips),
-            { reframe: true },
+          const next = targets.reduce<Chip[]>(
+            (added, target) => addChip(added, target, paletteFor(group, myTag)),
+            [...chips],
           );
+          setChips(next, { reframe: true });
         }}
         onRemove={(chip) => setChips(chips.filter((other) => !sameTarget(other, chip)))}
         onColor={(chip, color) =>
@@ -232,7 +258,9 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
         }
       />
       <ServerMapChart
-        players={players}
+        players={reached}
+        everyone={allPlayers}
+        outOfReach={outOfReach}
         highlighted={highlighted}
         me={me}
         display={display}
@@ -240,7 +268,7 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
         reference={reference}
         level={level}
         focusedId={focusedId}
-        axes={axes}
+        bounds={bounds}
         zoom={zoom}
         onFrame={() => frame(chips, showMe)}
         onZoom={setZoom}
@@ -250,11 +278,13 @@ export function ServerMap({ origin, target, embedded, sharing, siteAllowed }: Pr
       {reference ? (
         <PlayerTable
           rows={rows}
+          open={display.tableOpen}
+          onOpen={(tableOpen) => setDisplay((current) => ({ ...current, tableOpen }))}
           reference={reference}
           profileUrl={profileUrl}
           linkTarget={linkTarget}
           onFocus={setFocusedId}
-          onZoom={(player) => setZoom(zoomAround(player, axes, Date.now()))}
+          onZoom={(player) => setZoom(zoomAround(player, Date.now()))}
           onReference={(player) => setReferenceId(player.id)}
           onReferenceMe={me && reference.id !== me.id ? () => setReferenceId(null) : undefined}
         />

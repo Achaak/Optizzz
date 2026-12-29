@@ -42,7 +42,10 @@ export const CHART_COLORS = {
   background: "rgba(107, 93, 58, 0.2)",
   /** Chips of the server map: the series but red (me), then a near black. My alliance is `member`. */
   chips: ["#0a5fa8", "#b88600", "#7d4800", "#2b86c4", "#b35900", "#5a3a9e", "#00785a", "#2e2e2e"],
-  /** Pacts and wars each get a family of hues: blues against reds and oranges, never greens against reds. */
-  allies: ["#2b86c4", "#1d6f8a", "#4b5bb5", "#3d9ad6", "#173f7a", "#0a5fa8"],
-  enemies: ["#c5130f", "#b35900", "#e0452b", "#a33b00", "#b88600", "#9c1f4a"],
+  /**
+   * Pacts and wars each get a family of hues: blues against reds and oranges, never greens against reds. All of them,
+   * and `member`, at least 8 apart for every vision (`@optizzz/map/color-distance`, checked by index.test.ts).
+   */
+  allies: ["#4781f5", "#0f4b57", "#79b0e7", "#071c83", "#3a8898", "#141934"],
+  enemies: ["#c5130f", "#fa9129", "#500f02", "#da7e6c", "#900427", "#e63c19"],
 } as const;

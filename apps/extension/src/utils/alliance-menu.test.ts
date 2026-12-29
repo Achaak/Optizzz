@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { addAllianceMenuEntry, addColonyMenuEntry } from "./alliance-menu";
+import { describe, expect, it, vi } from "vitest";
+import { addAllianceMenuEntry, addColonyMenuEntry, addCommunityMenuEntry } from "./alliance-menu";
 
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg"></svg>`;
 
@@ -64,5 +64,27 @@ describe("addColonyMenuEntry", () => {
     expect(links.map((a) => a.textContent)).toEqual(["Ma Fourmilière", "Mon état", "Optizzz.fr"]);
     expect(links[2]?.target).toBe("_blank");
     expect(links[1]?.target).toBe("");
+  });
+});
+
+describe("addCommunityMenuEntry", () => {
+  it("adds the entry once after « Classement Alliances », running its action instead of following the link", () => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = `<ul id="menuCommunaute"><li><a class="boutonClassementJoueurs">Classement Joueurs</a></li><li><a class="boutonClassementAlliance">Classement Alliances</a></li><li><a class="boutonProfil">Mon Profil</a></li></ul>`;
+    const onClick = vi.fn();
+    const entry = { className: "optizzz-server-map-entry", href: "#", label: "Carte du serveur", icon: ICON, onClick };
+    addCommunityMenuEntry(doc, entry);
+    addCommunityMenuEntry(doc, entry);
+    const links = [...doc.querySelectorAll<HTMLAnchorElement>("#menuCommunaute a")];
+    expect(links.map((a) => a.textContent)).toEqual([
+      "Classement Joueurs",
+      "Classement Alliances",
+      "Carte du serveur",
+      "Mon Profil",
+    ]);
+    const click = new Event("click", { cancelable: true });
+    links[2]?.dispatchEvent(click);
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(click.defaultPrevented).toBe(true);
   });
 });

@@ -100,7 +100,7 @@ describe("needsBanned", () => {
 });
 
 describe("addChip", () => {
-  const palette = ["#a", "#b"];
+  const palette = ["#0a5fa8", "#9cc9ef"];
 
   it("gives the first colour of the palette no chip uses, and adds a target only once", () => {
     let chips = addChip([], { kind: "alliance", tag: "EVO" }, palette);
@@ -108,20 +108,33 @@ describe("addChip", () => {
     chips = addChip(chips, { kind: "alliance", tag: "EVO" }, palette);
     expect(addChip(addChip([], { kind: "unaffiliated" }, palette), { kind: "unaffiliated" }, palette)).toHaveLength(1);
     expect(chips).toEqual([
-      { kind: "alliance", tag: "EVO", color: "#a" },
-      { kind: "player", id: 3, color: "#b" },
+      { kind: "alliance", tag: "EVO", color: "#0a5fa8" },
+      { kind: "player", id: 3, color: "#9cc9ef" },
     ]);
-    expect(addChip(chips, { kind: "player", id: 4 }, palette).at(-1)?.color).toBe("#a");
+  });
+
+  it("past the palette, gives each chip a shade of its own", () => {
+    const four = ["#0a5fa8", "#9cc9ef", "#102a55", "#5aa9e6"];
+    let chips: Chip[] = [];
+    for (let id = 1; id <= 12; id++) chips = addChip(chips, { kind: "player", id }, four);
+    expect(new Set(chips.map((chip) => chip.color)).size).toBe(12);
+    expect(chips.slice(0, 4).map((chip) => chip.color)).toEqual(four);
+    expect(chips.every((chip) => /^#[0-9a-f]{6}$/.test(chip.color))).toBe(true);
+  });
+
+  it("skips a colour that looks like one already on the map", () => {
+    const chips: Chip[] = [{ kind: "player", id: 1, color: "#0b60a9" }];
+    expect(addChip(chips, { kind: "player", id: 2 }, palette).at(-1)?.color).toBe("#9cc9ef");
   });
 });
 
 describe("initialChips", () => {
-  const stored: Chip[] = [{ kind: "alliance", tag: "EVO", color: "#123" }];
-  const mine = { tag: "ANGE", color: "#mine" };
-  const palette = ["#a", "#b"];
+  const stored: Chip[] = [{ kind: "alliance", tag: "EVO", color: "#112233" }];
+  const mine = { tag: "ANGE", color: "#0a5fa8" };
+  const palette = ["#b88600", "#7d4800"];
 
   it("starts with my alliance, then keeps what was chosen last", () => {
-    expect(initialChips(null, mine, null, palette)).toEqual([{ kind: "alliance", tag: "ANGE", color: "#mine" }]);
+    expect(initialChips(null, mine, null, palette)).toEqual([{ kind: "alliance", tag: "ANGE", color: "#0a5fa8" }]);
     expect(initialChips(stored, mine, null, palette)).toEqual(stored);
     expect(initialChips(null, null, null, palette)).toEqual([]);
   });

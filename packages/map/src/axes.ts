@@ -1,5 +1,5 @@
 // The game map drawn by ECharts, shared by the alliance map and the server map: both axes on the same scale, round
-// ticks, and the zoom controls. The alliance map keeps a square plot area; the server map takes the server's shape.
+// ticks, and the zoom controls. The alliance map keeps a square plot area; the server map fills its box.
 
 /** Squares kept free around the outermost players. */
 const MARGIN = 2;
@@ -60,7 +60,7 @@ export function bounds(points: readonly { x: number; y: number }[]): MapAxes {
 }
 
 const GRID = { left: 40, top: 16, bottom: 32, labels: 90 };
-/** The fitted plot keeps its names inside (`placeLabels`): no room kept for them on the right. */
+/** The server map keeps its names inside (`placeLabels`): no room kept for them on the right. */
 const FITTED_RIGHT = 16;
 
 /** Chart height for a width, so that the plot area is square (same scale on both axes). */
@@ -75,8 +75,8 @@ export function squareGrid(width: number, height: number) {
 }
 
 /**
- * Each axis just long enough for the points and a margin: the plot then takes the shape of the map. Its ticks are left
- * to ECharts (`mapAxis` without a step), round in any zoom window.
+ * The server: each axis just long enough for the points and a margin (`filledAxes` widens them to the plot). Its ticks
+ * are left to ECharts (`mapAxis` without a step), round in any zoom window.
  */
 export function fittedBounds(points: readonly { x: number; y: number }[]): MapWindow {
   const axis = (values: number[]) => {
@@ -93,8 +93,8 @@ const aspectOf = (axes: MapWindow) => (axes.y[1] - axes.y[0]) / (axes.x[1] - axe
 const MAX_ASPECT = 1.5;
 
 /**
- * The shape the plot takes for the server `full`: `full` itself, or for a very tall server, its top band as tall as
- * `MAX_ASPECT` allows. Sizes the chart and the zoom windows; the axes still hold the whole server.
+ * What the plot must hold of the server `full`: `full` itself, or for a very tall server, its top band as tall as
+ * `MAX_ASPECT` allows. The axes still hold the whole server.
  */
 export function plotShape(full: MapWindow): MapWindow {
   if (aspectOf(full) <= MAX_ASPECT) return full;
@@ -107,47 +107,69 @@ export function fittedHeight(width: number, maxHeight: number, axes: MapWindow):
   return Math.min(maxHeight, Math.max(160, plot + GRID.top + GRID.bottom));
 }
 
-/** Grid leaving a plot area with the shape of `axes` (`plotShape`), centered; labels sit to the right of the points. */
-export function fittedGrid(width: number, height: number, axes: MapWindow) {
-  const aspect = aspectOf(plotShape(axes));
-  const room = { width: Math.max(100, width - GRID.left - FITTED_RIGHT), height: height - GRID.top - GRID.bottom };
-  const plotHeight = Math.min(room.height, room.width * aspect);
-  const extra = Math.max(0, room.width - plotHeight / aspect) / 2;
-  return {
-    left: GRID.left + extra,
-    right: FITTED_RIGHT + extra,
-    top: GRID.top,
-    bottom: height - GRID.top - plotHeight,
-  };
+/** Grid of the server map: the plot takes the whole chart but the room of the coordinates. */
+export const FILLED_GRID = { left: GRID.left, right: FITTED_RIGHT, top: GRID.top, bottom: GRID.bottom };
+
+/** Height over width of the plot in a chart of this size. */
+export function plotAspect({ width, height }: { width: number; height: number }): number {
+  const { left, right, top, bottom } = FILLED_GRID;
+  return Math.max(100, height - top - bottom) / Math.max(100, width - left - right);
 }
 
-/** Narrowest window shown, in squares. */
-const MIN_WINDOW = 10;
+const widened = ([from, to]: AxisRange, length: number): AxisRange => {
+  const extra = Math.max(0, length - (to - from)) / 2;
+  return [from - extra, to + extra];
+};
 
 /**
- * The window around `points` with the plot's shape (`plotShape`), so a zoom keeps one scale; slid back inside `full`
- * near an edge, and `full` itself when it would be as large. On a very tall server, never more than a band.
+ * The axes of a plot of this `aspect` holding the whole `server` (`fittedBounds`) on one scale: empty squares on both
+ * sides of a server narrower than the plot. A very tall server gets the width of its band (`plotShape`).
  */
-export function fittedWindow(points: readonly { x: number; y: number }[], full: MapWindow): MapWindow {
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const aspect = aspectOf(plotShape(full));
-  const [xMin, xMax] = extent(xs);
-  const [yMin, yMax] = extent(ys);
-  const span = { x: xMax - xMin + 2 * MARGIN, y: yMax - yMin + 2 * MARGIN };
-  const width = Math.min(Math.max(span.x, span.y / aspect, MIN_WINDOW), full.x[1] - full.x[0]);
+export function filledAxes(server: MapWindow, aspect: number): MapWindow {
+  const band = plotShape(server);
+  const width = Math.max(band.x[1] - band.x[0], (band.y[1] - band.y[0]) / aspect);
+  return { x: widened(server.x, width), y: widened(server.y, width * aspect) };
+}
+
+/** Smallest side of the window shown, in squares. */
+const MIN_WINDOW = 10;
+
+/** A window of this width around a point, on one scale, slid back inside `full`; `full` itself when as large. */
+function windowAt(center: { x: number; y: number }, width: number, full: MapWindow, aspect: number): MapWindow {
   const height = width * aspect;
-  if (height >= full.y[1] - full.y[0]) return { x: full.x, y: full.y };
-  // Taller than a band (an alliance spread over S4): the stretch holding the most of them, not the empty middle.
-  const [yLow, yHigh] = span.y > height ? densestStretch(ys, height - 2 * MARGIN) : [yMin, yMax];
-  const place = (center: number, size: number, range: AxisRange) => {
-    const from = Math.min(Math.max(center - size / 2, range[0]), range[1] - size);
+  // A hair less: the division then multiplication by the aspect may lose the last decimal.
+  if (height >= full.y[1] - full.y[0] - 1e-6) return { x: full.x, y: full.y };
+  const place = (middle: number, size: number, range: AxisRange) => {
+    const from = Math.min(Math.max(middle - size / 2, range[0]), range[1] - size);
     return [from, from + size] as const;
   };
-  return {
-    x: place((xMax + xMin) / 2, width, full.x),
-    y: place((yHigh + yLow) / 2, height, full.y),
+  return { x: place(center.x, width, full.x), y: place(center.y, height, full.y) };
+}
+
+/**
+ * The window around `points` with the plot's `aspect`, so a zoom keeps one scale; inside `full` (`filledAxes`), and
+ * `full` itself when it would be as large. On a very tall server, never more than a band.
+ */
+export function fittedWindow(points: readonly { x: number; y: number }[], full: MapWindow, aspect: number): MapWindow {
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const [xMin, xMax] = extent(xs);
+  const [yMin, yMax] = extent(ys);
+  const span = {
+    x: Math.max(MIN_WINDOW, xMax - xMin + 2 * MARGIN),
+    y: Math.max(MIN_WINDOW, yMax - yMin + 2 * MARGIN),
   };
+  const width = Math.min(Math.max(span.x, span.y / aspect), full.x[1] - full.x[0]);
+  const height = width * aspect;
+  // Taller than a band (an alliance spread over S4): the stretch holding the most of them, not the empty middle.
+  const [yLow, yHigh] = span.y > height + 1e-6 ? densestStretch(ys, height - 2 * MARGIN) : [yMin, yMax];
+  return windowAt({ x: (xMax + xMin) / 2, y: (yHigh + yLow) / 2 }, width, full, aspect);
+}
+
+/** `window` in a plot whose shape changed: same middle, same width, one scale again. */
+export function reshapedWindow({ x, y }: MapWindow, full: MapWindow, aspect: number): MapWindow {
+  const width = Math.min(x[1] - x[0], full.x[1] - full.x[0]);
+  return windowAt({ x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2 }, width, full, aspect);
 }
 
 /** The first and last of the most `values` within `size` of each other. */
@@ -167,14 +189,16 @@ function densestStretch(values: readonly number[], size: number): [number, numbe
   return best;
 }
 
-/** Whole, non-negative coordinates only: no « 69.5 » after a zoom, no « −5 ». */
-const coordinateLabel = (value: number) => (Number.isInteger(value) && value >= 0 ? String(value) : "");
+/** Whole coordinates of the server only: no « 69.5 » after a zoom, no « −5 », nothing past its last player. */
+const coordinateLabel = (value: number, last: number) =>
+  Number.isInteger(value) && value >= 0 && value <= last ? String(value) : "";
 
 /**
  * A map axis: dashed grid, round ticks, coordinates as the game writes them. Without `step`, ECharts picks round ticks
  * itself, also in a zoom window that does not start on one (a fixed interval counts from the window's edge).
+ * `last`: the last coordinate written, when the axis goes further than the server.
  */
-export function mapAxis(range: AxisRange, step?: number, splitNumber = 8) {
+export function mapAxis(range: AxisRange, step?: number, splitNumber = 8, last = Infinity) {
   return {
     type: "value",
     min: range[0],
@@ -185,7 +209,10 @@ export function mapAxis(range: AxisRange, step?: number, splitNumber = 8) {
     splitLine: { lineStyle: { type: "dashed", opacity: 0.4 } },
     // At the edge of the plot, not through 0: a player at 0 stays off the line.
     axisLine: { onZero: false },
-    axisLabel: { formatter: coordinateLabel, ...(step === undefined && { showMinLabel: false, showMaxLabel: false }) },
+    axisLabel: {
+      formatter: (value: number) => coordinateLabel(value, last),
+      ...(step === undefined && { showMinLabel: false, showMaxLabel: false }),
+    },
   };
 }
 

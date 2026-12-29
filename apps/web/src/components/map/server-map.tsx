@@ -77,14 +77,14 @@ export function ServerMap({ server }: { server: { id: string; name: string } }) 
   const allPlayers = useMemo(() => data?.players ?? [], [data]);
   const players = useMemo(() => shownPlayers(allPlayers, display.banned), [allPlayers, display.banned]);
   // On every player: showing the banned does not move the map.
-  const axes = useMemo(() => fittedBounds(allPlayers.length > 0 ? allPlayers : [{ x: 0, y: 0 }]), [allPlayers]);
+  const bounds = useMemo(() => fittedBounds(allPlayers.length > 0 ? allPlayers : [{ x: 0, y: 0 }]), [allPlayers]);
   /** The chosen players framed; without any, the middle of the server's players. `among`: the players shown. */
   const frame = useCallback(
     (chips: readonly Chip[], among: readonly Player[] = players) => {
       const chosen = [...highlightedPlayers(chips, among).keys()];
-      setZoom(frameRequest(chosen.length > 0 ? chosen : among, axes, Date.now()));
+      setZoom(frameRequest(chosen.length > 0 ? chosen : among, Date.now()));
     },
-    [players, axes],
+    [players],
   );
 
   /** Opens what the address asks for: a shared map, a target, else the last map of this browser. */
@@ -191,7 +191,7 @@ export function ServerMap({ server }: { server: { id: string; name: string } }) 
         reference={reference}
         level={level}
         focusedId={focusedId}
-        axes={axes}
+        bounds={bounds}
         zoom={zoom}
         display={display}
         onDisplay={(next) => setDisplay((current) => ({ ...current, ...next }))}
@@ -228,7 +228,7 @@ export function ServerMap({ server }: { server: { id: string; name: string } }) 
             server={server.id}
             rows={rows}
             onFocus={setFocusedId}
-            onZoom={(player) => setZoom(zoomAround(player, axes, Date.now()))}
+            onZoom={(player) => setZoom(zoomAround(player, Date.now()))}
             onReference={(player) => change({ reference: player.id })}
           />
         </section>

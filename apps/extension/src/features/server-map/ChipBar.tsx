@@ -1,8 +1,10 @@
 import { Fragment, useId, useMemo, useState } from "react";
 import { NumberField } from "@/utils/NumberField";
 import type { Alliance, Player } from "@optizzz/game/exports";
-import { formatAmount, formatNumber } from "@optizzz/game/format/number-format";
+import { formatNumber } from "@optizzz/game/format/number-format";
 import { Amount } from "@/utils/Amount";
+import type { AllianceGroupKind } from "@optizzz/map/alliance-groups";
+import { AllianceMenu } from "./AllianceMenu";
 import {
   attackableBounds,
   FILTER_LABELS,
@@ -14,7 +16,6 @@ import {
   type FilterKey,
 } from "@optizzz/map/filter";
 import {
-  countUnaffiliated,
   playersOf,
   sameTarget,
   searchSuggestions,
@@ -27,10 +28,9 @@ interface Props {
   players: readonly Player[];
   alliances: readonly Alliance[];
   chips: readonly Chip[];
-  /** Tags of my pacts and wars; null outside an alliance. */
-  camps: { pacts: string[]; wars: string[] } | null;
+  myTag: string | null;
   onAdd: (target: ChipTarget) => void;
-  onAddCamp: (camp: "pacts" | "wars") => void;
+  onToggle: (targets: ChipTarget[], shown: boolean, group: AllianceGroupKind) => void;
   onRemove: (chip: Chip) => void;
   onColor: (chip: Chip, color: string) => void;
   onFilter: (chip: Chip, filter: ChipFilter) => void;
@@ -58,9 +58,9 @@ export function ChipBar({
   players,
   alliances,
   chips,
-  camps,
+  myTag,
   onAdd,
-  onAddCamp,
+  onToggle,
   onRemove,
   onColor,
   onFilter,
@@ -76,8 +76,6 @@ export function ChipBar({
     [query, players, alliances, chips],
   );
   const byId = useMemo(() => new Map(players.map((player) => [player.id, player])), [players]);
-  const unaffiliated = useMemo(() => countUnaffiliated(players), [players]);
-  const unaffiliatedChosen = chips.some((chip) => chip.kind === "unaffiliated");
 
   const choose = (target: ChipTarget) => {
     onAdd(target);
@@ -129,50 +127,7 @@ export function ChipBar({
           </ul>
         )}
       </div>
-      {camps &&
-        (["pacts", "wars"] as const).map((camp) => {
-          const missing = camps[camp].filter(
-            (tag) => !chips.some((chip) => sameTarget(chip, { kind: "alliance", tag })),
-          );
-          const label = camp === "pacts" ? "Mes pactes" : "Mes guerres";
-          return (
-            <button
-              key={camp}
-              type="button"
-              disabled={missing.length === 0}
-              title={
-                camps[camp].length === 0
-                  ? `Aucune alliance dans « ${label} »`
-                  : missing.length === 0
-                    ? "Déjà toutes sur la carte"
-                    : missing.join(", ")
-              }
-              onClick={() => onAddCamp(camp)}
-            >
-              {missing.length > 0
-                ? `+ ${label} (${String(missing.length)})`
-                : camps[camp].length === 0
-                  ? camp === "pacts"
-                    ? "Aucun pacte"
-                    : "Aucune guerre"
-                  : camp === "pacts"
-                    ? "Pactes ajoutés"
-                    : "Guerres ajoutées"}
-            </button>
-          );
-        })}
-      <button
-        type="button"
-        disabled={unaffiliatedChosen || unaffiliated === 0}
-        title="Les joueurs qui n'ont pas d'alliance"
-        onClick={() => onAdd({ kind: "unaffiliated" })}
-      >
-        {unaffiliatedChosen
-          ? "Sans alliance ajoutés"
-          : unaffiliated === 0
-            ? "Personne sans alliance"
-            : `+ Sans alliance (${formatAmount(unaffiliated)})`}
-      </button>
+      <AllianceMenu players={players} alliances={alliances} chips={chips} myTag={myTag} onToggle={onToggle} />
       <ul className="chips optizzz-chips">
         {chips.map((chip) => {
           const label = labelOf(chip, byId);

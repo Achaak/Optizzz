@@ -2,6 +2,7 @@
 import type { Alliance, Player } from "@optizzz/game/exports";
 import { sameTag } from "@optizzz/game/diplomacy";
 import { formatAmount } from "@optizzz/game/format/number-format";
+import { colorDistance, lightness, MIN_COLOR_DISTANCE, mixed } from "./color-distance";
 import { passesFilter, type ChipFilter } from "./filter";
 
 /** `unaffiliated`: every player without an alliance. */
@@ -46,6 +47,9 @@ function rank(texts: readonly string[], query: string): number | null {
   }
   return best;
 }
+
+/** Whether one of `texts` contains `query`, without case nor accents; an empty query matches all. */
+export const matchesQuery = (texts: readonly string[], query: string) => rank(texts, normalize(query)) !== null;
 
 /** Players and alliances matching the search box, best first, without those already chosen. */
 export function searchSuggestions(
@@ -106,12 +110,36 @@ export function needsBanned(chips: readonly ChipTarget[], players: readonly Play
   });
 }
 
-/** Adds a target once, with the first colour of `palette` no chip uses yet (cycling when all are used). */
-export function addChip(chips: readonly Chip[], target: ChipTarget, palette: readonly string[]) {
+/** Darker and lighter shades of a palette, no lighter nor darker than its own colours: they show on its background. */
+function shadesOf(palette: readonly string[]): string[] {
+  const range = palette.map(lightness);
+  const [darkest, lightest] = [Math.min(...range), Math.max(...range)];
+  return palette
+    .flatMap((color) => [0.2, 0.35, 0.5, 0.65].flatMap((share) => [mixed(color, 0, share), mixed(color, 255, share)]))
+    .filter((color) => lightness(color) >= darkest && lightness(color) <= lightest);
+}
+
+/**
+ * The first colour of `palette` that no colour of `used` looks like; when there is none left, the colour or shade of
+ * the palette the furthest from them, so that two chips do not share a colour.
+ */
+export function freeColor(used: readonly string[], palette: readonly string[]): string {
+  const gap = (color: string) => Math.min(...used.map((other) => colorDistance(color, other)));
+  const free = palette.find((color) => gap(color) >= MIN_COLOR_DISTANCE);
+  if (free) return free;
+  let best = { color: palette[0] ?? "#000000", gap: -1 };
+  for (const color of [...palette, ...shadesOf(palette)]) {
+    const apart = gap(color);
+    if (apart > best.gap) best = { color, gap: apart };
+  }
+  return best.color;
+}
+
+/** Adds a target once, in a colour of `palette` of its own. */
+export function addChip(chips: readonly Chip[], target: ChipTarget, palette: readonly string[]): Chip[] {
   if (chips.some((chip) => sameTarget(chip, target))) return [...chips];
-  const used = new Set(chips.map((chip) => chip.color));
-  const color = palette.find((candidate) => !used.has(candidate)) ?? palette[chips.length % palette.length] ?? "#000";
-  return [...chips, { ...target, color }];
+  const used = chips.map((chip) => chip.color);
+  return [...chips, { ...target, color: freeColor(used, palette) }];
 }
 
 /**

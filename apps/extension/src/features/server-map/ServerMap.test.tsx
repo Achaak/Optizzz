@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeBrowser } from "wxt/testing/fake-browser";
 import type { Alliance, Player } from "@optizzz/game/exports";
-import { readServerMapSettings, rememberPlayer } from "./settings";
+import { DEFAULT_DISPLAY, readServerMapSettings, rememberPlayer, writeServerMapSettings } from "./settings";
 import { ServerMap } from "./ServerMap";
 
 // Smoke test of the page: chips at opening, the table, the camps. The map itself is checked by hand.
@@ -64,6 +64,8 @@ beforeEach(async () => {
   container = document.createElement("div");
   document.body.append(container);
   await rememberPlayer(ORIGIN, "Moi");
+  // The table open, for its rows to be there.
+  await writeServerMapSettings("s5.fourmizzz.fr", { ...DEFAULT_DISPLAY, tableOpen: true, chips: null });
 });
 
 afterEach(() => {
@@ -96,6 +98,21 @@ function typeIn(input: HTMLInputElement, text: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
   input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 }
+
+async function click(element: HTMLElement | null | undefined) {
+  if (!element) throw new Error("nothing to click");
+  await act(async () => {
+    element.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+/** The box of an alliance in the open « Alliances » menu. */
+const allianceBox = (tag: string) =>
+  [...container.querySelectorAll(".alliance-groups label")]
+    .find((label) => label.querySelector("b")?.textContent === tag)
+    ?.querySelector("input");
+
 const tablePseudos = () =>
   [...container.querySelectorAll(".player-table tbody tr")].map((row) => row.querySelector("button")?.textContent);
 
@@ -107,27 +124,63 @@ describe("ServerMap", () => {
     expect(container.textContent).toContain("trajets depuis Moi");
   });
 
-  it("adds the alliances at war with mine in one click", async () => {
+  it("ticks the alliances at war with mine in one click, and unticks one", async () => {
     await render();
-    await act(async () => {
-      buttonNamed("+ Mes guerres")?.click();
-      await Promise.resolve();
-    });
+    await click(buttonNamed("Alliances"));
+    expect(container.querySelector('[aria-label="Vos guerres"]')?.textContent).toContain("Guerre subie");
+    await click(buttonNamed("tout cocher"));
     expect(chips()).toEqual(["MOI", "EVO"]);
     expect(tablePseudos()).toEqual(["Amie", "Rival", "Rivale"]);
+    await click(allianceBox("EVO"));
+    expect(chips()).toEqual(["MOI"]);
+  });
+
+  it("closes a menu on Escape, not the dialog around the page", async () => {
+    await render();
+    const onEscape = vi.fn();
+    document.addEventListener("keydown", onEscape);
+    await click(buttonNamed("Alliances"));
+    await act(async () => {
+      container
+        .querySelector(".alliance-menu input")
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      await Promise.resolve();
+    });
+    document.removeEventListener("keydown", onEscape);
+    expect(container.querySelector(".alliance-groups")).toBeNull();
+    expect(onEscape).not.toHaveBeenCalled();
+  });
+
+  it("keeps only the players within reach, says how many are hidden, and remembers it", async () => {
+    await render();
+    await click(buttonNamed("Alliances"));
+    await click(allianceBox("EVO"));
+    // Mine is 1 000 cm²: Amie (2 000) is in reach both ways, Rival (3 000) and Rivale (4 000) are not.
+    await click(buttonNamed("À ma portée"));
+    expect(tablePseudos()).toEqual(["Amie"]);
+    expect(container.textContent).toContain("2 joueurs choisis masqués");
+    expect((await readServerMapSettings("s5.fourmizzz.fr")).reach).toBe("mine");
+    await click(buttonNamed("Tous"));
+    expect(tablePseudos()).toEqual(["Amie", "Rival", "Rivale"]);
+  });
+
+  it("opened on a player out of reach, shows them all the same", async () => {
+    await writeServerMapSettings("s5.fourmizzz.fr", {
+      ...DEFAULT_DISPLAY,
+      reach: "mine",
+      tableOpen: true,
+      chips: null,
+    });
+    await render({ kind: "player", id: 5 });
+    expect(tablePseudos()).toEqual(["Amie", "Libre"]);
   });
 
   it("keeps in colour only the members of an alliance within its filter", async () => {
     await render();
-    await act(async () => {
-      buttonNamed("+ Mes guerres")?.click();
-      await Promise.resolve();
-    });
+    await click(buttonNamed("Alliances"));
+    await click(allianceBox("EVO"));
     const evo = [...container.querySelectorAll(".chip")].find((chip) => chip.textContent.startsWith("EVO"));
-    await act(async () => {
-      evo?.querySelector<HTMLButtonElement>(".filter-toggle")?.click();
-      await Promise.resolve();
-    });
+    await click(evo?.querySelector<HTMLButtonElement>(".filter-toggle"));
     const min = container.querySelector<HTMLInputElement>('.chip-filter input[aria-label="TDC minimum"]');
     if (!min) throw new Error("no TDC field");
     await act(async () => {
@@ -146,6 +199,7 @@ describe("ServerMap", () => {
 
   it("hides my marker on demand, and remembers it", async () => {
     await render();
+    await click(buttonNamed("Affichage"));
     const box = container.querySelector<HTMLInputElement>(".show-me input");
     expect(box?.checked).toBe(true);
     await act(async () => {
@@ -158,6 +212,7 @@ describe("ServerMap", () => {
 
   it("writes every name on demand, and remembers it", async () => {
     await render();
+    await click(buttonNamed("Affichage"));
     const box = container.querySelector<HTMLInputElement>(".all-names input");
     expect(box?.checked).toBe(false);
     await act(async () => {

@@ -21,36 +21,43 @@ export function showPseudos(
   return true;
 }
 
-/** A part of the map to show, asked at `at` (ms): the whole server, or a window. */
-export type ZoomRequest = ({ full: true } | { full: false; x: AxisRange; y: AxisRange }) & { at: number };
+/**
+ * A part of the map asked at `at` (ms): the whole server, or the window around `points`. The window itself depends on
+ * the size of the plot (`requestedWindow`).
+ */
+export type ZoomRequest = ({ full: true } | { full: false; points: readonly { x: number; y: number }[] }) & {
+  at: number;
+};
 
-/** A window zoomed or moved by hand at `at` (ms). */
-export type ZoomedByHand = MapWindow & { at: number };
+/** A window shown since `at` (ms). */
+export type DatedWindow = MapWindow & { at: number };
+
+/** The window a request asks for in a plot of this `aspect`; `axes`: `filledAxes`. */
+export function requestedWindow(request: ZoomRequest | null, axes: MapWindow, aspect: number): DatedWindow | null {
+  if (!request) return null;
+  return { ...(request.full ? axes : fittedWindow(request.points, axes, aspect)), at: request.at };
+}
 
 /** The window shown: the zoom by hand or the request, whichever came last; the whole server by default. */
-export function shownWindow(byHand: ZoomedByHand | null, request: ZoomRequest | null, axes: MapWindow): MapWindow {
-  if (byHand && (!request || byHand.at > request.at)) return byHand;
-  return request && !request.full ? request : axes;
+export function shownWindow(byHand: DatedWindow | null, requested: DatedWindow | null, axes: MapWindow): MapWindow {
+  if (byHand && (!requested || byHand.at > requested.at)) return byHand;
+  return requested ?? axes;
 }
 
 /** Squares shown around a player zoomed on. */
 const ZOOM_RADIUS = 8;
 
-/** The window around me and the chosen players, with the shape of the server; all of it when there is none. */
-export function frameRequest(points: readonly { x: number; y: number }[], full: MapWindow, at: number): ZoomRequest {
-  if (points.length === 0) return { full: true, at };
-  const { x, y } = fittedWindow(points, full);
-  return { full: false, x, y, at };
-}
+/** The window around me and the chosen players; the whole server when there is none. */
+export const frameRequest = (points: readonly { x: number; y: number }[], at: number): ZoomRequest =>
+  points.length === 0 ? { full: true, at } : { full: false, points, at };
 
 /** A few squares around one player. */
-export function zoomAround(player: { x: number; y: number }, full: MapWindow, at: number): ZoomRequest {
+export function zoomAround({ x, y }: { x: number; y: number }, at: number): ZoomRequest {
   return frameRequest(
     [
-      { x: player.x - ZOOM_RADIUS, y: player.y - ZOOM_RADIUS },
-      { x: player.x + ZOOM_RADIUS, y: player.y + ZOOM_RADIUS },
+      { x: x - ZOOM_RADIUS, y: y - ZOOM_RADIUS },
+      { x: x + ZOOM_RADIUS, y: y + ZOOM_RADIUS },
     ],
-    full,
     at,
   );
 }

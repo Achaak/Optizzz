@@ -3,6 +3,7 @@ import { loadPlayersExport } from "@/data/exports";
 import { readLoggedInPseudo } from "@optizzz/game/pages/alliance";
 import { readAllianceRanking } from "@optizzz/game/pages/alliance-ranking";
 import { findProfileStateRow, readProfile } from "@optizzz/game/pages/scores";
+import { addCommunityMenuEntry } from "@/utils/alliance-menu";
 import { insertMenuBarButton } from "@/utils/menu-bar";
 import { createPageDialog } from "@/utils/page-dialog";
 import type { Feature } from "../feature";
@@ -80,7 +81,7 @@ export function mountAllianceLink(doc: Document, onClick: () => void): void {
 }
 
 /**
- * The server map, over the game: a top bar button on every page, « Voir sur la carte » on profiles and alliance pages.
+ * The server map, over the game: a top bar button and a « Communauté » entry on every page, « Voir sur la carte » on profiles and alliance pages.
  * Remembers who is logged in, for the map opened from the toolbar popup. See docs/features/carte-serveur.md.
  */
 export const serverMap: Feature = {
@@ -100,6 +101,18 @@ export const serverMap: Feature = {
             .catch((error: unknown) => {
               console.error("[Optizzz] server map dialog failed", error);
             });
+        },
+      });
+    }
+
+    if (isEnabled(toggles, "server-map", "community")) {
+      addCommunityMenuEntry(document, {
+        className: "optizzz-server-map-entry",
+        href: "#",
+        label: "Carte du serveur",
+        icon: MAP_ICON,
+        onClick: () => {
+          openMap(ctx, null);
         },
       });
     }

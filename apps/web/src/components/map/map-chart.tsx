@@ -2,19 +2,20 @@
 
 import type { Player } from "@optizzz/game/exports";
 import type { Level } from "@optizzz/game/travel";
-import { fittedHeight, zoomedWindow, type MapWindow } from "@optizzz/map/axes";
+import { fittedHeight, type MapWindow } from "@optizzz/map/axes";
 import { buildServerMapOption, playerAt } from "@optizzz/map/chart-option";
 import type { MapPalette } from "@optizzz/map/palette";
 import type { Chip } from "@optizzz/map/selection";
 import { useMapChart } from "@optizzz/map/use-map-chart";
-import { shownWindow, showPseudos, type ZoomedByHand, type ZoomRequest } from "@optizzz/map/view";
+import { useMapView } from "@optizzz/map/use-map-view";
+import { showPseudos, type ZoomRequest } from "@optizzz/map/view";
 import { ScatterChart } from "echarts/charts";
 import { DataZoomComponent, GridComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { LabelLayout } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
 import ReactECharts from "echarts-for-react/esm/core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "~/components/ui/button";
 
 echarts.use([ScatterChart, GridComponent, TooltipComponent, DataZoomComponent, LabelLayout, CanvasRenderer]);
@@ -40,7 +41,8 @@ interface Props {
   reference: Player | null;
   level: Level;
   focusedId: number | null;
-  axes: MapWindow;
+  /** The whole server (`fittedBounds`). */
+  bounds: MapWindow;
   zoom: ZoomRequest | null;
   display: MapDisplay;
   onDisplay: (change: Partial<MapDisplay>) => void;
@@ -55,13 +57,15 @@ const maxHeight = () => Math.max(320, Math.min(720, window.innerHeight - 200));
 
 /** The server's map: every player in grey, the chosen ones in their chip's colour (docs/features/site-carte.md). */
 export function MapChart(props: Props) {
-  const { palette, players, highlighted, reference, level, focusedId, axes, zoom, display } = props;
-  const { chartRef, boxRef, width, height, zoomTo, resetZoom } = useMapChart((boxWidth) =>
-    fittedHeight(boxWidth, maxHeight(), axes),
+  const { palette, players, highlighted, reference, level, focusedId, bounds, zoom, display } = props;
+  const { chartRef, boxRef, width, height, zoomTo } = useMapChart((boxWidth) =>
+    fittedHeight(boxWidth, maxHeight(), bounds),
   );
-  /** Zoomed or moved by hand, after the last request. */
-  const [userView, setUserView] = useState<ZoomedByHand | null>(null);
-  const view = shownWindow(userView, zoom, axes);
+  // Drawn once the width is known; a request waits for ECharts' first render (with `lazyUpdate`, its grid does not
+  // exist before), or it is ignored.
+  const drawn = width > 0;
+  const [ready, setReady] = useState(false);
+  const { axes, view, onZoomed } = useMapView({ server: bounds, zoom, size: { width, height }, ready, zoomTo });
   const chosen = useMemo(() => [...highlighted.keys()], [highlighted]);
   const pseudos = showPseudos(view, chosen);
 
@@ -79,21 +83,12 @@ export function MapChart(props: Props) {
         others: display.others,
         focusedId,
         axes,
+        server: bounds,
         view,
         size: { width, height },
       }),
-    [palette, players, highlighted, reference, level, pseudos, display, focusedId, axes, view, width, height],
+    [palette, players, highlighted, reference, level, pseudos, display, focusedId, axes, bounds, view, width, height],
   );
-
-  // Drawn once the width is known; a request waits for ECharts' first render (with `lazyUpdate`, its grid does not
-  // exist before), or it is ignored.
-  const drawn = width > 0;
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (!ready || !zoom) return;
-    if (zoom.full) resetZoom();
-    else zoomTo(zoom.x, zoom.y);
-  }, [ready, zoom, resetZoom, zoomTo]);
 
   const onEvents = {
     finished: () => setReady(true),
@@ -105,12 +100,8 @@ export function MapChart(props: Props) {
       const player = playerAt({ players, highlighted, me: null }, event);
       if (player) props.onOpen(player);
     },
-    // Zoomed or moved by hand, or a request applied: pseudos or tags. A request zooms x then y, two events in a row:
-    // each builds on the window the previous one left.
-    datazoom: (event: Parameters<typeof zoomedWindow>[0]) => {
-      const at = Date.now();
-      setUserView((last) => ({ ...zoomedWindow(event, shownWindow(last, zoom, axes), axes), at }));
-    },
+    // Zoomed or moved by hand, or a request applied: pseudos or tags.
+    datazoom: onZoomed,
   };
 
   return (

@@ -203,9 +203,10 @@ export const featureCatalog = [
     id: "server-map",
     label: "Carte du serveur",
     description:
-      "Bouton dans la barre du haut : situer des joueurs et des alliances (vos pactes, vos guerres) sur tout le serveur, avec distances et trajets.",
+      "Situer des joueurs et des alliances (vos pactes, vos guerres) sur tout le serveur, avec distances et trajets.",
     options: [
       { id: "button", label: "Bouton dans la barre du haut" },
+      { id: "community", label: "Entrée « Carte du serveur » dans le menu Communauté" },
       { id: "profile", label: "Lien « Voir sur la carte » sur les profils" },
       { id: "alliance", label: "Lien « Voir sur la carte » sur les pages d'alliance" },
       { id: "site", label: "Lire les positions sur optizzz.fr (plus léger)" },

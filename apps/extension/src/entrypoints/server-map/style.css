@@ -11,7 +11,7 @@ body {
 }
 
 .server-map {
-  max-width: 1060px;
+  max-width: 1400px;
   margin: var(--optizzz-space-6) auto;
 }
 
@@ -188,25 +188,107 @@ a {
 .chart-toolbar {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   align-items: center;
   gap: var(--optizzz-space-4);
 }
 
-.chart-toolbar .display {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--optizzz-space-2) 14px;
-  margin: 0 auto 0 0;
-  padding: 0;
-  border: none;
+.chart-toolbar .zoom-buttons {
+  margin-left: auto;
 }
 
-/* A legend cannot sit in a flex row: floated, it lines up with the boxes. */
-.chart-toolbar .display legend {
-  float: left;
-  padding: 0;
+/* A button and the panel it opens, over the map. */
+.dropdown {
+  position: relative;
+}
+
+.dropdown-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 2px);
+  left: 0;
+  box-sizing: border-box;
+  padding: var(--optizzz-space-4);
+  background: var(--optizzz-surface-raised);
+  border: 1px solid var(--optizzz-border);
+  border-radius: var(--optizzz-radius);
+  box-shadow: var(--optizzz-shadow);
+}
+
+.dropdown-panel label {
+  display: flex;
+  gap: var(--optizzz-space-3);
+  padding: var(--optizzz-space-2);
+  border-radius: var(--optizzz-radius-small);
+  cursor: pointer;
+}
+
+.dropdown-panel label:hover {
+  background: var(--optizzz-surface-alt);
+}
+
+.dropdown-panel .detail {
+  font-size: var(--optizzz-font-size-small);
+  color: var(--optizzz-text-muted);
+}
+
+.display .dropdown-panel {
+  width: max-content;
+  max-width: 300px;
+}
+
+.display .detail {
+  display: block;
+}
+
+/* Every alliance to tick: the search stays, the groups scroll under it. */
+.alliance-menu .dropdown-panel {
+  width: 400px;
+  max-width: calc(100vw - 40px);
+}
+
+.alliance-menu input[type="search"] {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.alliance-groups {
+  max-height: min(420px, 55vh);
+  margin-top: var(--optizzz-space-3);
+  overflow-y: auto;
+}
+
+.alliance-groups h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: var(--optizzz-space-4) 0 var(--optizzz-space-1);
+  padding: 0 var(--optizzz-space-2);
+  font-size: var(--optizzz-font-size-small);
+  color: var(--optizzz-text-muted);
+}
+
+.alliance-groups section:first-child h3 {
+  margin-top: 0;
+}
+
+.alliance-groups label {
+  align-items: center;
+  white-space: nowrap;
+}
+
+.alliance-groups .dot {
+  flex: none;
+  margin: 0;
+}
+
+.alliance-groups .detail {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alliance-groups .field {
+  font-variant-numeric: tabular-nums;
 }
 
 .zoom-buttons {
@@ -216,13 +298,6 @@ a {
 
 .chart > .optizzz-note {
   margin: var(--optizzz-space-2) 0 0;
-}
-
-.display label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--optizzz-space-2);
-  white-space: nowrap;
 }
 
 /* Table, as the alliance map's: rows ruled, numbers to the right. */
