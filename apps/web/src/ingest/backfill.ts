@@ -9,14 +9,15 @@ import { getJson, HOURLY_DAYS, playersOf, writeFloods, writeHour } from "./inges
 export interface BackfillReport {
   /** Hours written. */
   hours: number;
-  /** Hours the cron (or a previous backfill) had already written. */
+  /** Hours the cron (or a previous backfill) had already written on their own. */
   skipped: number;
 }
 
 /**
  * Each hour of the last 30 days up to the latest export the cron read, oldest first, written as the cron writes it,
- * unless some move of the field is already stored at its end: it can run again, and beside the cron, which only
- * writes the hours after it. `pauseMs` between two downloads spares the game's servers (S4's export weighs 44 MB).
+ * unless its moves are already stored: it can run again, and beside the cron, which only writes the hours after it. An
+ * hour stored merged with the one before (the cron skipped an export) is written again, cut in two. `pauseMs` between
+ * two downloads spares the game's servers (S4's export weighs 44 MB).
  */
 export async function backfillHourly(
   db: PrismaClient,
@@ -31,30 +32,37 @@ export async function backfillHourly(
     .parse(await getJson(exportUrl(server.origin)))
     .players.filter((version) => versionDate(version) >= from && version <= read.version)
     .sort();
-  const written = new Set(
+  /** The start of each hour stored, by its end. */
+  const written = new Map(
     (
       await db.playerHour.findMany({
         where: { server: server.id, at: { gte: from } },
         distinct: ["at"],
-        select: { at: true },
+        select: { at: true, since: true },
       })
-    ).map((row) => row.at.getTime()),
+    ).map((row) => [row.at.getTime(), row.since.getTime()]),
   );
+  /** Whether the hour that ends at the version `i` is stored, from the version just before. */
+  const stored = (i: number) => {
+    const [start, end] = [versions[i - 1], versions[i]];
+    return start === undefined || end === undefined
+      ? true
+      : written.get(versionDate(end).getTime()) === versionDate(start).getTime();
+  };
   const report: BackfillReport = { hours: 0, skipped: 0 };
   let before: { version: string; players: Player[] } | null = null;
   for (const [i, version] of versions.entries()) {
-    const next = versions[i + 1];
-    // A version only read as the start of a written hour is not downloaded at all.
-    const needed = !written.has(versionDate(version).getTime()) || (next && !written.has(versionDate(next).getTime()));
-    if (i > 0 && written.has(versionDate(version).getTime())) report.skipped++;
-    if (!needed) {
+    if (i > 0 && stored(i)) report.skipped++;
+    // A version that neither ends nor starts an hour to write is not downloaded at all.
+    if (stored(i) && stored(i + 1)) {
       before = null;
       continue;
     }
     if (pauseMs > 0 && before !== null) await new Promise((resolve) => setTimeout(resolve, pauseMs));
     const after = { version, players: await playersOf(server.origin, version) };
-    if (before && !written.has(versionDate(version).getTime())) {
-      await writeHour(db, server.id, before, after);
+    if (before && !stored(i)) {
+      const start = before;
+      await db.$transaction((tx) => writeHour(tx, server.id, start, after), { timeout: 600_000, maxWait: 30_000 });
       report.hours++;
       log(`${server.name}: ${version} (${String(report.hours)} hours)`);
     }

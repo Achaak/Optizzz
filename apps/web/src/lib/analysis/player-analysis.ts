@@ -4,7 +4,7 @@ import type { FloodSureness } from "@optizzz/game/analysis/floods";
 import { sameTag } from "@optizzz/game/diplomacy";
 import type { FloodLine, PlayerAnalysis } from "@optizzz/game/analysis/player-analysis";
 
-interface StoredFlood {
+export interface StoredFlood {
   since: Date;
   at: Date;
   victimId: number;
@@ -12,6 +12,7 @@ interface StoredFlood {
   amount: number;
   attackers: number[];
   candidates: number[];
+  /** The alliance the attackers, or else the candidates, shared then; `victimAlliance` is of then too. */
   alliance: string | null;
   sureness: string;
 }
@@ -25,11 +26,19 @@ interface Named {
 /** The lines of the player `id`'s floods: lost as a victim, taken as one of the attackers. */
 function floodLines(id: number, floods: readonly StoredFlood[], players: readonly Named[]): FloodLine[] {
   const byId = new Map(players.map((player) => [player.id, player]));
-  const named = (ids: readonly number[]) =>
+  /** `alliance`: theirs when the flood happened; undefined when it was not kept, today's is given then. */
+  const named = (ids: readonly number[], alliance: string | null | undefined) =>
     ids.flatMap((other) => {
       const player = byId.get(other);
-      return player ? [{ id: player.id, pseudo: player.pseudo, alliance: player.alliance }] : [];
+      return player
+        ? [{ id: player.id, pseudo: player.pseudo, alliance: alliance === undefined ? player.alliance : alliance }]
+        : [];
     });
+  /**
+   * The alliance the flood's attackers (or candidates) all had: the shared one, or none for a lone attacker without
+   * one. Several players who shared none: only that is known.
+   */
+  const attackersAlliance = (flood: StoredFlood) => flood.alliance ?? (flood.attackers.length === 1 ? null : undefined);
   return floods.map((flood) => {
     const lost = flood.victimId === id;
     return {
@@ -37,8 +46,10 @@ function floodLines(id: number, floods: readonly StoredFlood[], players: readonl
       at: flood.at.toISOString(),
       direction: lost ? "lost" : "taken",
       amount: flood.amount,
-      others: lost ? named(flood.attackers.length > 0 ? flood.attackers : flood.candidates) : named([flood.victimId]),
-      alliance: lost ? flood.alliance : (byId.get(flood.victimId)?.alliance ?? null),
+      others: lost
+        ? named(flood.attackers.length > 0 ? flood.attackers : flood.candidates, attackersAlliance(flood))
+        : named([flood.victimId], flood.victimAlliance),
+      alliance: lost ? flood.alliance : flood.victimAlliance,
       sureness: flood.sureness as FloodSureness,
       // The attackers (or the candidates) of the victim's own alliance: the TDC chain.
       inside: flood.alliance !== null && flood.victimAlliance !== null && sameTag(flood.alliance, flood.victimAlliance),

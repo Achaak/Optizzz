@@ -43,9 +43,15 @@ Trop de faux positifs signalés. Mesure : les pertes d'une heure rapprochées de
 
 Les chasses se lancent par milliers de cm² et les floods avec des armées rondes : une perte ronde trouve un gain rond par hasard une fois sur quatre, et une règle selon le nombre de gains ronds à portée ne fait pas mieux. Entre 3 ou 4 gains d'une heure chargée, presque toute somme se trouve. Au total, ≈ 5 % de faux appariements avant, ≈ 1,6 % après ; 10 % des appariements de S5 repassent en `candidates`. Sur 20 heures de S2 (bien plus calme : 150 pertes), presque aucun faux, avant comme après. Un montant rond n'est donc jamais apparié (`isRound`) et les combinaisons s'arrêtent à 2. La logique est pure, dans `packages/game/src/analysis/floods.ts` (+ test sur des heures construites à la main).
 
+## Exports sautés et alliances du moment (2026-12-30)
+
+- **Exports sautés** : le cron passe à h:10 et ne lisait que le dernier export, alors que certains sont publiés à h:10 ou après. Deux heures fusionnaient alors, leurs floods aussi (une prise de 109 678 et une perte de 177 894 devenaient une perte de 68 216). Mesuré sur deux semaines de S5 : au moins 28 exports sautés sur 353, 11 % des pertes touchées, 39 % d'entre elles attribuées contre 60 % en lisant chaque export. Chaque passage lit maintenant tous les exports publiés depuis le précédent, heure par heure, 6 au plus (les plus récents ; `pnpm backfill` fait le reste). Le Journal, lui, compare toujours les deux passages.
+- **Réécriture** : écrire une heure remplace ce qui était gardé pour le même export de fin. Un passage interrompu se refait donc sans doublon.
+- **Alliances du moment** : une ligne montre l'alliance que la victime ou l'attaquant avait à l'heure du flood, pas celle d'aujourd'hui (« pris à Rollo (RB) · dans l'alliance » se contredisait). Seule l'alliance commune des attaquants est gardée : pour une combinaison de deux alliances, la route donne encore celles d'aujourd'hui, que les pages n'affichent pas.
+
 ## Reprise
 
-Les deux tables partent vides au déploiement (2026-11-20). L'API de Fourmizzz garde ses exports horaires : `pnpm backfill` (sur le VPS : `deploy/backfill.sh`, en arrière-plan) relit ceux des 30 derniers jours, jusqu'au dernier export lu par le cron, et écrit chaque heure comme le cron (`writeHour`, partagée). Une heure qui a déjà des mouvements est sautée : la reprise peut tourner à côté du cron, qui n'écrit que les heures suivantes, et se relancer. Deux secondes entre deux téléchargements.
+Les deux tables partent vides au déploiement (2026-11-20). L'API de Fourmizzz garde ses exports horaires : `pnpm backfill` (sur le VPS : `deploy/backfill.sh`, en arrière-plan) relit ceux des 30 derniers jours, jusqu'au dernier export lu par le cron, et écrit chaque heure comme le cron (`writeHour`, partagée). Une heure déjà gardée est sautée, sauf si elle a été fusionnée avec la précédente (un export sauté) : elle est alors redécoupée. Ainsi, la reprise peut tourner à côté du cron, qui n'écrit que les heures suivantes, et se relancer. Deux secondes entre deux téléchargements.
 
 Relevé le 2026-11-20 : S5 publie un export par heure depuis un mois (732 sur 30 jours, 0,43 Mo chacun, ≈ 315 Mo) ; S1 à S4 seulement depuis le 14/11 environ (≈ 135 chacun ; 8,5, 4,3, 10 et 44 Mo, soit ≈ 1,1 Go, 580 Mo, 1,4 Go et 5,9 Go). Les pages suivent au passage suivant du cron.
 

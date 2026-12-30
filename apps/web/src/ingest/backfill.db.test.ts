@@ -101,6 +101,37 @@ describe.skipIf(!url)("taking back the hourly moves on Postgres", () => {
     expect(await db.playerHour.count(where)).toBe(4);
     expect(await db.probableFlood.count(where)).toBe(1);
   });
+
+  it("cuts an hour stored merged with the one before, the export between them skipped", async () => {
+    // As the cron stored it when it read 00:00 then 02:00: the moves of two hours in one, and no culprit.
+    const [since, middle, at] = ["00", "01", "02"].map((hour) => new Date(`2026-11-01T${hour}:00:00Z`)) as [
+      Date,
+      Date,
+      Date,
+    ];
+    await db.playerHour.deleteMany({ where: { server: server.id, at: { in: [middle, at] } } });
+    await db.probableFlood.deleteMany(where);
+    await db.playerHour.createMany({
+      data: [
+        { server: server.id, playerId: 1, since, at, field: 90, delta: -10 },
+        { server: server.id, playerId: 2, since, at, field: 230, delta: 30 },
+      ],
+    });
+    await db.probableFlood.create({
+      data: { server: server.id, since, at, victimId: 1, amount: 10, candidates: [2], sureness: "candidates" },
+    });
+    expect(await backfillHourly(db, server, now, { pauseMs: 0 })).toEqual({ hours: 2, skipped: 1 });
+    const hours = await db.playerHour.findMany({ ...where, orderBy: [{ at: "asc" }, { playerId: "asc" }] });
+    expect(hours.map((row) => [row.since.getUTCHours(), row.at.getUTCHours(), row.playerId, row.delta])).toEqual([
+      [0, 1, 1, -10],
+      [0, 1, 2, 10],
+      [1, 2, 2, 20],
+      [2, 3, 2, 20],
+    ]);
+    expect(await db.probableFlood.findMany(where)).toMatchObject([
+      { victimId: 1, amount: 10, at: middle, attackers: [2], sureness: "sure" },
+    ]);
+  });
 });
 
 describe.skipIf(!url)("finding the floods again from the stored moves on Postgres", () => {

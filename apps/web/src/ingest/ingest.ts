@@ -22,6 +22,11 @@ import { playerWrites } from "./player-writes";
 
 /** Nightly exports taken back per pass: the history comes back in a few hours, without a burst of downloads. */
 const DAYS_PER_PASS = 10;
+/**
+ * Hourly exports missed since the last pass read at most per pass (some are published after the timer's tenth
+ * minute): enough for a few hours without the cron, without a burst of S4's 44 MB downloads. `backfill` does the rest.
+ */
+const MISSED_PER_PASS = 6;
 /** Rows per insert. */
 const CHUNK = 5000;
 
@@ -173,7 +178,7 @@ export const HOURLY_DAYS = 30;
 const MAX_FLOOD_GAP_MS = 3 * 3_600_000;
 
 /** The players whose field moved between two readings: their new field and the move. */
-export function fieldMoves(before: readonly Player[], after: readonly Player[]) {
+export function fieldMoves(before: readonly HourPlayer[], after: readonly HourPlayer[]) {
   const was = new Map(before.map((player) => [player.id, player.field]));
   return after.flatMap((player) => {
     const field = was.get(player.id);
@@ -183,18 +188,27 @@ export function fieldMoves(before: readonly Player[], after: readonly Player[]) 
   });
 }
 
+/** What the hourly moves and floods need of an export. */
+export interface HourReading {
+  version: string;
+  players: readonly HourPlayer[];
+}
+
 /**
  * The hour between two readings: each player's move of the field, and the probable floods when the readings are at
- * most 3 hours apart (docs/features/site-analyse.md). Shared by the cron's pass and the backfill.
+ * most 3 hours apart (docs/features/site-analyse.md). Shared by the cron's pass and the backfill. Replaces what was
+ * stored at `after`: a pass that failed half-way, or an hour stored merged with the one before.
  */
 export async function writeHour(
   db: Pick<PrismaClient, "playerHour" | "probableFlood">,
   server: string,
-  before: { version: string; players: readonly Player[] },
-  after: { version: string; players: readonly Player[] },
+  before: HourReading,
+  after: HourReading,
 ): Promise<void> {
   const since = versionDate(before.version);
   const at = versionDate(after.version);
+  await db.playerHour.deleteMany({ where: { server, at } });
+  await db.probableFlood.deleteMany({ where: { server, at } });
   await inChunks(fieldMoves(before.players, after.players), (chunk) =>
     db.playerHour.createMany({ data: chunk.map((move) => ({ server, since, at, ...move })), skipDuplicates: true }),
   );
@@ -295,6 +309,25 @@ export async function ingestServer(db: PrismaClient, server: GameServer, now: Da
           }
       : null;
     const notes = before ? diffReadings(before, after) : [];
+    // The exports published between the two passes, one hour at a time: merged into one gap, their floods add up and
+    // match nobody. Each hour is stored on its own, before the current state: a pass that fails writes them again.
+    let hourStart: HourReading | null = before;
+    if (before) {
+      const missed = versions.players.filter((version) => version > before.version && version < latest.players).sort();
+      for (const version of missed.slice(-MISSED_PER_PASS)) {
+        const start: HourReading = hourStart ?? before;
+        // Only what an hour needs is kept: S4's readings are heavy.
+        const hourEnd: HourReading = {
+          version,
+          players: (await players(version, false)).map(({ id, field, alliance }) => ({ id, field, alliance })),
+        };
+        await db.$transaction((tx) => writeHour(tx, server.id, start, hourEnd), {
+          timeout: 600_000,
+          maxWait: 30_000,
+        });
+        hourStart = hourEnd;
+      }
+    }
     await db.$transaction(
       async (tx) => {
         // Only what changed since `before`, which is what the rows hold (written with its ExportRead).
@@ -332,7 +365,7 @@ export async function ingestServer(db: PrismaClient, server: GameServer, now: Da
               })),
             }),
           );
-        if (before) await writeHour(tx, server.id, before, after);
+        if (hourStart) await writeHour(tx, server.id, hourStart, after);
         for (const kind of ["players", "alliances"] as const)
           await tx.exportRead.upsert({
             where: { server_kind: { server: server.id, kind } },

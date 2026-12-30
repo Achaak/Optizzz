@@ -198,4 +198,55 @@ describe.skipIf(!url)("the cron's pass over a server on Postgres", () => {
     ]);
     expect(unknown).toEqual([]);
   });
+
+  it("reads each export published since the last pass, one hour at a time", async () => {
+    const alliances = [alliance("AAA", 0), alliance("BBB", 1)];
+    // Player 1 (90) wins 41 from player 2 (210), then loses 26 back to them: merged, only a gain of 15 is left.
+    published["202611020210"] = {
+      players: [player(1, "BBB", 131), player(2, null, 169), player(4, null)],
+      alliances,
+    };
+    published["202611020305"] = {
+      players: [player(1, "BBB", 105), player(2, null, 195), player(4, null)],
+      alliances,
+    };
+    // A pass that failed after storing the missed hour: written again, not twice.
+    await db.probableFlood.create({
+      data: {
+        server: server.id,
+        since: new Date("2026-11-02T01:05:00Z"),
+        at: new Date("2026-11-02T02:10:00Z"),
+        victimId: 2,
+        amount: 41,
+        sureness: "unknown",
+      },
+    });
+    await ingestServer(db, server, new Date("2026-11-02T04:00:00Z"));
+    const recent = { server: server.id, at: { gt: new Date("2026-11-02T01:05:00Z") } };
+    const moves = await db.playerHour.findMany({ where: recent, orderBy: [{ at: "asc" }, { playerId: "asc" }] });
+    expect(moves.map((row) => [row.since.toISOString(), row.at.toISOString(), row.playerId, row.delta])).toEqual([
+      ["2026-11-02T01:05:00.000Z", "2026-11-02T02:10:00.000Z", 1, 41],
+      ["2026-11-02T01:05:00.000Z", "2026-11-02T02:10:00.000Z", 2, -41],
+      ["2026-11-02T02:10:00.000Z", "2026-11-02T03:05:00.000Z", 1, -26],
+      ["2026-11-02T02:10:00.000Z", "2026-11-02T03:05:00.000Z", 2, 26],
+    ]);
+    expect(await db.probableFlood.findMany({ where: recent, orderBy: { at: "asc" } })).toMatchObject([
+      { victimId: 2, amount: 41, attackers: [1], alliance: "BBB", sureness: "sure" },
+      { victimId: 1, amount: 26, attackers: [2], victimAlliance: "BBB", sureness: "sure" },
+    ]);
+    expect((await readVersions()).map(([, version]) => version)).toEqual(["202611020305", "202611020305"]);
+    expect(unknown).toEqual([]);
+  });
+
+  it("reads the last 6 missed exports at most", async () => {
+    const state = published["202611020305"];
+    if (!state) throw new Error("The previous test's export is missing");
+    for (let hour = 4; hour <= 12; hour++) published[`20261102${String(hour).padStart(2, "0")}05`] = state;
+    requested.length = 0;
+    await ingestServer(db, server, new Date("2026-11-02T12:10:00Z"));
+    const read = requested.flatMap((address) => /players\/\?version=(\d+)$/.exec(address)?.[1] ?? []);
+    // The last export read, the 6 before the latest, the latest: 04:05 and 05:05 are left to the backfill.
+    expect(read.sort()).toEqual(["03", "06", "07", "08", "09", "10", "11", "12"].map((hour) => `20261102${hour}05`));
+    expect(unknown).toEqual([]);
+  });
 });
